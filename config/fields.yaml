@@ -1,0 +1,280 @@
+# IPOLens field catalogue.
+# Everything here is data: adding a field, a reader pattern or a table needs no code change.
+#
+# Readers
+#   pattern : deterministic code reader (regex / table-row / composed). No AI. Always runs.
+#   llm     : AI reader (Gemini, or an on-prem OpenAI-compatible model). Optional second opinion.
+# A field marked `per_period: true` is expanded for every period the case declares
+# (case.yaml -> periods), e.g. revenue_{p} -> revenue_FY26, revenue_FY25 ...
+version: fields-2026.12.1
+
+groups:
+  offer:      {name: "Issuer and offer structure", route: ["THE OFFER", "CAPITAL STRUCTURE", "BID/OFFER", "Offer for Sale", "BOOK RUNNING LEAD MANAGERS"]}
+  pl:         {name: "Restated profit and loss",   route: ["Summary of restated consolidated statement of profit and loss", "Diluted earnings per share"]}
+  bs:         {name: "Restated assets and liabilities", route: ["Summary of restated consolidated statement of assets and liabilities", "Total Equity", "Short Term Borrowings"]}
+  cf:         {name: "Restated cash flows",         route: ["Summary of restated consolidated statement of cash flows", "Net Cash from Operating Activities"]}
+  valuation:  {name: "Basis for offer price",       route: ["Return on Net Worth", "Net Asset Value", "P/E Ratio", "Comparison of accounting ratios with listed industry peers"]}
+  risk:       {name: "Credit rating and risk",      route: ["credit rating", "Crisil", "ICRA", "CARE Ratings", "India Ratings"]}
+
+# Restated financial tables are mandatory under SEBI ICDR (Summary of Restated Financial
+# Information), so the same table definitions work across Mainboard and SME RHPs.
+tables:
+  restated_pl:
+    anchor: "Summary of restated consolidated statement of profit and loss"
+    unit: INR mn
+    unit_marker: "in ₹ million"
+    continues: 1
+  restated_bs:
+    anchor: "Summary of restated consolidated statement of assets and liabilities"
+    unit: INR mn
+    unit_marker: "in ₹ million"
+    continues: 1
+  restated_cf:
+    anchor: "Summary of restated consolidated statement of cash flows"
+    unit: INR mn
+    unit_marker: "in ₹ million"
+    continues: 1
+
+fields:
+  # ---------------- issuer and offer ----------------
+  - key: company_name
+    label: Issuer
+    group: offer
+    unit: text
+    critical: true
+    pattern:
+      - {type: regex, pages: [1, 2, 3], regex: '(?m)^\s*([A-Z][A-Z0-9&().,'' -]{3,}?\bLIMITED)\s*$', transform: title}
+    llm: "Legal name of the issuer company"
+
+  - key: rhp_date
+    label: RHP date
+    group: offer
+    unit: date
+    critical: true
+    pattern:
+      - {type: regex, pages: [1, 2], regex: 'RED HERRING PROSPECTUS\s+Dated\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+    llm: "Date of the Red Herring Prospectus (YYYY-MM-DD)"
+
+  - key: offer_type
+    label: Offer type
+    group: offer
+    unit: text
+    critical: true
+    pattern:
+      - type: classify
+        pages: [1, 2]
+        rules:
+          - {regex: 'Fresh\s+Issue\s+(?:of\s+)?(?:up\s+to\s+)?[\d,]+\s+Equity\s+Shares', value: "Fresh issue and offer for sale"}
+          - {regex: 'FRESH\s+ISSUE\s+SIZE\s+OFFER\s+FOR\s+SALE\s+SIZE.{0,200}?Offer\s+for\s+Sale\s+Not\s+applicable', value: "Offer for Sale only (no fresh issue)"}
+    llm: "Offer type: 'Offer for Sale only (no fresh issue)', 'Fresh issue only' or 'Fresh issue and offer for sale'"
+
+  - key: offer_shares
+    label: Shares offered (total offer)
+    group: offer
+    unit: shares
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["CAPITAL STRUCTURE", "PRESENT OFFER"], regex: 'Offer\s+for\s+Sale\s+of\s+([\d,]+)\s+Equity\s+Shares'}
+      - {type: regex, anchors: ["THE OFFER", "The Offer comprises"], regex: 'Offer\s+for\s+Sale\s*(?:\(\d+\))*\s*Up\s+to\s+([\d,]+)\s+Equity\s+Shares'}
+    llm: "Total number of equity shares in the offer (offer for sale plus any fresh issue)"
+
+  - key: face_value
+    label: Face value per share
+    group: offer
+    unit: INR
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["CAPITAL STRUCTURE", "PRESENT OFFER"], regex: 'Offer\s+for\s+Sale\s+of\s+[\d,]+\s+Equity\s+Shares\s+of\s+face\s+value\s+of\s+₹\s?([\d.]+)\s+each'}
+    llm: "Face value per equity share in rupees"
+
+  - key: employee_reservation_shares
+    label: Employee reservation portion
+    group: offer
+    unit: shares
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["THE OFFER", "The Offer comprises"], regex: 'Employee\s+Reservation\s+Portion\s*(?:\(\d+\))*\s*Up\s+to\s+([\d,]+)\s+Equity\s+Shares'}
+    llm: "Shares reserved for eligible employees"
+
+  - key: pre_offer_shares
+    label: Equity shares before the offer
+    group: offer
+    unit: shares
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["THE OFFER", "Pre-Offer and Post-Offer"], regex: 'outstanding\s+prior\s+to\s+(?:and\s+after\s+)?the\s+Offer.{0,80}?\)\s*([\d,]+)\s+Equity\s+Shares'}
+    llm: "Equity shares outstanding before the offer"
+
+  - key: post_offer_shares
+    label: Equity shares after the offer
+    group: offer
+    unit: shares
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["CAPITAL STRUCTURE", "AFTER THE OFFER"], regex: 'AFTER\s+THE\s+OFFER\*?\s*1\.\s*([\d,]+)\s+Equity\s+Shares'}
+    llm: "Equity shares outstanding after the offer"
+
+  - key: anchor_bid_date
+    label: Anchor bidding date
+    group: offer
+    unit: date
+    critical: true
+    pattern:
+      - {type: regex, pages: [1, 2, 3], regex: 'ANCHOR\s+INVESTOR\s+BIDDING\s+DATE\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+    llm: "Anchor investor bidding date (YYYY-MM-DD)"
+
+  - key: bid_open
+    label: Bid/offer opens
+    group: offer
+    unit: date
+    critical: true
+    pattern:
+      - {type: regex, pages: [1, 2, 3], regex: 'BID/OFFER\s+OPENS\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+    llm: "Bid/offer opening date (YYYY-MM-DD)"
+
+  - key: bid_close
+    label: Bid/offer closes
+    group: offer
+    unit: date
+    critical: true
+    pattern:
+      - {type: regex, pages: [1, 2, 3], regex: 'BID/OFFER\s+CLOSES\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+    llm: "Bid/offer closing date (YYYY-MM-DD)"
+
+  - key: brlms
+    label: Book running lead managers
+    group: offer
+    unit: text
+    critical: true
+    pattern:
+      - {type: regex_all, pages: [1, 2, 3], section: ['NAME AND LOGO OF THE BOOK RUNNING LEAD MANAGERS', 'REGISTRAR TO THE OFFER'], regex: '(?m)^\s*([A-Z][A-Za-z&.'' ]+?\bLimited)\s*$', join: "; "}
+    llm: "Book running lead managers, semicolon separated"
+
+  - key: registrar
+    label: Registrar to the offer
+    group: offer
+    unit: text
+    critical: false
+    pattern:
+      - {type: regex, pages: [1, 2, 3], regex: 'NAME\s+OF\s+THE\s+REGISTRAR\s+CONTACT\s+PERSON\s+TELEPHONE\s+AND\s+E-MAIL\s+([A-Z][A-Za-z&. ]+?Limited)'}
+    llm: "Registrar to the offer"
+
+  - key: promoters
+    label: Promoters
+    group: offer
+    unit: text
+    critical: false
+    pattern:
+      - {type: regex, pages: [1, 2], regex: 'OUR\s+PROMOTERS?:\s*([A-Z][A-Z ,.’''-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER', transform: names}
+    llm: "Names of the promoters, semicolon separated"
+
+  # ---------------- restated profit and loss (per period) ----------------
+  - {key: "revenue_{p}",        label: "Revenue from operations {p}", group: pl, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Revenue from Operations"}]}
+  - {key: "other_income_{p}",   label: "Other income {p}",            group: pl, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Other Income"}]}
+  - {key: "total_income_{p}",   label: "Total income {p}",            group: pl, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Total Income"}]}
+  - {key: "finance_costs_{p}",  label: "Finance costs {p}",           group: pl, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Finance Costs"}]}
+  - {key: "depreciation_{p}",   label: "Depreciation and amortisation {p}", group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Depreciation and Amortisation Expenses"}]}
+  - {key: "pbt_{p}",            label: "Restated profit before tax {p}", group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Restated Profit before tax"}]}
+  - {key: "pat_{p}",            label: "Restated profit after tax {p}",  group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Restated Profit for the year, net of Tax", match: prefix}]}
+  - {key: "eps_diluted_{p}",    label: "Diluted EPS {p}",             group: pl, unit: INR,    critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Diluted earnings per share", match: prefix}]}
+  - {key: "eps_basic_{p}",      label: "Basic EPS {p}",               group: pl, unit: INR,    critical: false, per_period: true, periods: annual, pattern: [{type: table_row, table: restated_pl, row: "Basic earnings per share", match: prefix}]}
+
+  # ---------------- restated assets and liabilities ----------------
+  - {key: "total_equity_{p}",      label: "Total equity {p}",          group: bs, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Total Equity"}]}
+  - {key: "st_borrowings_{p}",     label: "Short-term borrowings {p}", group: bs, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Short Term Borrowings"}]}
+  - {key: "lt_borrowings_{p}",     label: "Long-term borrowings {p}",  group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Long Term Borrowings"}]}
+  - {key: "inventories_{p}",       label: "Inventories {p}",           group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Inventories"}]}
+  - {key: "trade_receivables_{p}", label: "Trade receivables {p}",     group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Trade Receivables"}]}
+  - {key: "total_assets_{p}",      label: "Total assets {p}",          group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Total Assets"}]}
+  - {key: "total_liabilities_{p}", label: "Total liabilities {p}",     group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Total Liabilities"}]}
+
+  # ---------------- cash flows ----------------
+  - {key: "ocf_{p}", label: "Net cash from operating activities {p}", group: cf, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_cf, row: "Net Cash from Operating Activities", match: prefix}]}
+
+  # ---------------- basis for offer price ----------------
+  - key: ronw_FY26
+    label: Return on net worth FY26
+    group: valuation
+    unit: "%"
+    period: FY26
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["Return on Net Worth", "RoNW (%)"], section: ['Return on Net Worth', 'Weighted Average'], regex: 'March\s+31,\s+2026\s+([\d.]+)\s'}
+    llm: "Return on net worth (%) for the year ended 31 March 2026"
+
+  - key: nav_Q1FY27
+    label: NAV per share (30 Jun 2026)
+    group: valuation
+    unit: INR
+    period: Q1FY27
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["Net Asset Value", "per Equity Share"], section: ['Net Asset Value', 'After the completion of the Offer'], regex: 'As\s+on\s+June\s+30,\s+2026\s+([\d.,]+)\s'}
+    llm: "Net asset value per share as on 30 June 2026"
+
+  - key: peer_pe_avg
+    label: Industry peer average P/E
+    group: valuation
+    unit: x
+    period: FY26
+    critical: true
+    pattern:
+      - {type: regex, anchors: ["P/E Ratio", "Lowest", "Average"], regex: 'Lowest\s+[\d.]+\s+Average\s+([\d.]+)'}
+    llm: "Industry peer group average P/E"
+
+  - key: peer_pe_low
+    label: Industry peer lowest P/E
+    group: valuation
+    unit: x
+    period: FY26
+    critical: false
+    pattern:
+      - {type: regex, anchors: ["P/E Ratio", "Lowest", "Average"], regex: 'Lowest\s+([\d.]+)\s+Average'}
+    llm: "Industry peer group lowest P/E"
+
+  # ---------------- credit rating ----------------
+  - key: credit_rating
+    label: Credit rating (long term, with outlook)
+    group: risk
+    unit: text
+    critical: true
+    pattern:
+      - type: regex
+        anchors: ["rating"]
+        regex: 'long\s+term\s+rating\s+of\s+(?P<lt>[A-Z]{1,3}[+-]?\s*/\s*[A-Za-z]+)\s+and\s+a\s+short\s+term\s+rating\s+of\s+(?P<st>[A-Z]\d?[+]?)\s+by\s+(?P<agency>[A-Za-z]+)'
+        format: "{lt} ({agency}), {st} short term"
+    llm: "Long-term credit rating and outlook of the issuer, with the agency"
+
+# Document outlines read deterministically from typography (no AI): used for the
+# Strengths and Risks sections of the IC note, each heading cited to its page.
+outlines:
+  strengths:
+    start: "OUR STRENGTHS"
+    end: "OUR STRATEGIES"
+    style: bold_italic
+    max_items: 8
+  risk_factors:
+    start: "Internal Risk Factors"
+    end: "External Risk Factors"
+    style: numbered_bold
+    max_items: 10
+  business_overview:
+    start: "OUR BUSINESS"
+    style: first_paragraph_after
+    after: "Overview"
+  industry_overview:
+    start: "INDUSTRY OVERVIEW"
+    style: first_paragraph_after
+    after: "INDUSTRY OVERVIEW"
+
+# Peer comparison table (SEBI ICDR "Basis for Offer Price"). Rows are discovered, not configured,
+# so any peer set works. Each peer's P/E becomes a field peer_pe_<first word of name>.
+peer_tables:
+  peers:
+    anchor: "Comparison of accounting ratios with listed industry peers"
+    end: "Source:"
+    row_regex: '(?P<name>Our Company|[A-Z][\w().&,''’ -]*?Limited)\s+(?P<basis>Standalone|Consolidated)\s+(?P<cols>(?:\S+\s+){7}\S+)'
+    columns: [revenue_mn, face_value, close_price, pe, eps_basic, eps_diluted, ronw, nav]
+    issuer_row: "Our Company"
+    emit:
+      pe: {key: "peer_pe_{slug}", label: "Peer P/E: {name}", unit: x, group: valuation, critical: false}

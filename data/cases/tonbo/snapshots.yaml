@@ -1,0 +1,20 @@
+# Approved, time-stamped public-data snapshots (problem statement, Task 1, bullet 3).
+# Values and URLs are the ones the PoC recorded on 8 Dec 2026. The time of day was not recorded,
+# so `retrieved_at` carries a date only and the engine raises a "timestamp precision" exception.
+# Tier follows config/sources.yaml: broker and aggregator pages are tier 5 (approved public snapshot),
+# even when they re-report an issuer advertisement or an exchange filing.
+snapshots:
+  - {key: price_band_low,  label: "Price band (floor)", value: 665, unit: INR,   kind: price_band, tier: 5,
+     source: "mStock IPO page (re-reports the price band advertisement)", url: "https://www.mstock.com/ipo/tonbo-imaging-india-ltd/ipo1380", retrieved_at: "2026-12-08"}
+  - {key: price_band_high, label: "Price band (cap)",   value: 700, unit: INR,   kind: price_band, tier: 5,
+     source: "mStock IPO page (re-reports the price band advertisement)", url: "https://www.mstock.com/ipo/tonbo-imaging-india-ltd/ipo1380", retrieved_at: "2026-12-08"}
+  - {key: lot_size,        label: "Bid lot",            value: 21,  unit: shares, kind: issue_metadata, tier: 5,
+     source: "mStock IPO page", url: "https://www.mstock.com/ipo/tonbo-imaging-india-ltd/ipo1380", retrieved_at: "2026-12-08"}
+  - {key: employee_discount, label: "Employee discount", value: 65, unit: INR, kind: issue_metadata, tier: 5,
+     source: "Bajaj Broking IPO page", url: "https://www.bajajbroking.in/ipo/tonbo-imaging-india-limited-ipo", retrieved_at: "2026-12-08"}
+  - {key: anchor_shares,   label: "Anchor shares allotted", value: 3648013, unit: shares, kind: anchor, tier: 5,
+     source: "Chittorgarh (re-reports the anchor allocation filing)", url: "https://www.chittorgarh.com/ipo/tonbo-imaging-india-ipo-ipo/3215/", retrieved_at: "2026-12-08"}
+  - {key: anchor_amount_cr, label: "Anchor book", value: 255.36, unit: INR Cr, kind: anchor, tier: 5,
+     source: "Chittorgarh (re-reports the anchor allocation filing)", url: "https://www.chittorgarh.com/ipo/tonbo-imaging-india-ipo-ipo/3215/", retrieved_at: "2026-12-08"}
+  - {key: issue_size_cr_published, label: "Issue size (as published)", value: 852.09, unit: INR Cr, kind: issue_metadata, tier: 5,
+     source: "Bajaj Broking IPO page", url: "https://www.bajajbroking.in/ipo/tonbo-imaging-india-limited-ipo", retrieved_at: "2026-12-08"}

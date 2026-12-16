@@ -1,0 +1,17 @@
+# IC note template: sections required by the problem statement (Required Outputs, "IC Note").
+# Each section lists the lineage roots it depends on, so a correction re-opens only the
+# sections it affects.
+version: icnote-2026.12.1
+sections:
+  - {id: exec_summary,  title: "Executive summary",              depends: ["*"]}
+  - {id: company,       title: "Company and industry profile",   depends: [company_name, promoters, outline:business_overview, outline:industry_overview]}
+  - {id: issue,         title: "Issue details",                  depends: [offer_type, offer_shares, employee_reservation_shares, post_offer_shares, face_value, bid_open, bid_close, anchor_bid_date, brlms, registrar, issue_size_cr, mcap_cr, price_band_low, price_band_high, lot_size]}
+  - {id: objects,       title: "Objects of the issue",           depends: [offer_type]}
+  - {id: financials,    title: "Financial analysis",             depends: ["group:pl", "group:bs", "group:cf", "category:growth", "category:margins", "category:leverage", "category:returns", "category:working_capital", "category:cash"]}
+  - {id: strengths,     title: "Strengths",                      depends: [outline:strengths]}
+  - {id: risks,         title: "Risks",                          depends: [outline:risk_factors, credit_rating, "signals"]}
+  - {id: valuation,     title: "Valuation",                      depends: ["category:valuation", "group:valuation"]}
+  - {id: anchor,        title: "Anchor assessment",              depends: ["category:anchor", anchor_shares, anchor_amount_cr]}
+  - {id: compliance,    title: "Investment Policy compliance and limits", depends: ["policy", "category:limits"]}
+  - {id: exceptions,    title: "Exceptions and reviewer decisions", depends: ["exceptions"]}
+  - {id: recommendation, title: "Recommendation (written by the approver)", depends: [], human_only: true}

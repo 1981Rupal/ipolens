@@ -1,0 +1,9 @@
+.venv
+var
+tests
+docs
+reports
+deck-build
+deploy
+*.md
+!README.md

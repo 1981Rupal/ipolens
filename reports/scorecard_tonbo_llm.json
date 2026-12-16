@@ -1,0 +1,121 @@
+{
+ "case": "tonbo",
+ "issuer": "Tonbo Imaging India Limited",
+ "reader": "llm",
+ "model": "ollama:qwen3.5:4b",
+ "at": "2026-12-12T15:39:57+00:00",
+ "config": {
+  "fields": "fields-2026.12.1",
+  "metrics": "metrics-2026.12.1",
+  "checks": "checks-2026.12.1",
+  "policy": "AU-IP-DEMO-2026.1",
+  "sources": "sources-2026.12.1",
+  "icnote": "icnote-2026.12.1"
+ },
+ "document_sha256": "85e1fde8bb467bb48ef2ef63f771bee0992ab0f916e91a63c911a036ec6533bf",
+ "extraction": {
+  "gold_fields": 91,
+  "value_accuracy_pct": 90.11,
+  "critical_fields": 56,
+  "critical_accuracy_pct": 98.21,
+  "page_agreement_with_gold_pct": 85.71,
+  "evidence_valid_pct": 32.97,
+  "verified_pct": 32.97,
+  "wrong_values": [],
+  "missing_values": [
+   "post_offer_shares",
+   "lt_borrowings_Q1FY27",
+   "lt_borrowings_FY26",
+   "lt_borrowings_FY25",
+   "peer_pe_paras",
+   "peer_pe_data",
+   "peer_pe_astra",
+   "peer_pe_zen",
+   "peer_pe_bharat"
+  ]
+ },
+ "calculation": {
+  "checked": 10,
+  "computed": 10,
+  "accuracy_pct": 100.0,
+  "coverage_pct": 100.0,
+  "failures": [],
+  "not_computed": [],
+  "end_to_end_vs_gold_pct": 76.92,
+  "metrics_computed": 50,
+  "metrics_total": 60
+ },
+ "tie_outs": {
+  "pass": 10,
+  "fail": 0,
+  "skipped": 4,
+  "not_applicable": 0
+ },
+ "note_sections_populated_pct": 100.0,
+ "policy": {
+  "manual_review": 1,
+  "monitor": 1,
+  "pending": 4,
+  "pass": 1
+ },
+ "open_exceptions": 78,
+ "time_to_first_draft_s": 2.12,
+ "timings_ms": {
+  "route_index_ms": 120,
+  "llm_reader_ms": 50,
+  "outline_reader_ms": 1931,
+  "extract_total_ms": 2101,
+  "compute_ms": 15,
+  "calc_ms": 13
+ },
+ "llm_calls": [
+  {
+   "purpose": "extract:offer",
+   "prompt_sha256": "8426bddb49da623e9736109584ad955709eaa66c23f02910c60f73a1149b851b",
+   "cached": true,
+   "ms": 79906,
+   "first_run_at": "2026-12-12T15:22:47.476665+00:00"
+  },
+  {
+   "purpose": "extract:pl",
+   "prompt_sha256": "6b160dacab9b5b08de6ada139f7e728ebe2667974492c54a04e803af7f75a53e",
+   "cached": true,
+   "ms": 41286,
+   "first_run_at": "2026-12-12T15:23:28.775610+00:00"
+  },
+  {
+   "purpose": "extract:bs",
+   "prompt_sha256": "f7e12a888af2fc04bfeb9734358a89dba2541b59137970179c7c4a9ed934dc29",
+   "cached": true,
+   "ms": 45812,
+   "first_run_at": "2026-12-12T15:24:14.597155+00:00"
+  },
+  {
+   "purpose": "extract:cf",
+   "prompt_sha256": "a56e5114da5595e117d4fea9eb1ec65611cf99af8a3458e4d05bdeac2f2d20b1",
+   "cached": true,
+   "ms": 12624,
+   "first_run_at": "2026-12-12T15:24:27.228973+00:00"
+  },
+  {
+   "purpose": "extract:valuation",
+   "prompt_sha256": "36eec04dd1e32713c7dfb16099855c300362395a51f3167277adf6ce6fe396d5",
+   "cached": true,
+   "ms": 10968,
+   "first_run_at": "2026-12-12T15:24:38.207266+00:00"
+  },
+  {
+   "purpose": "extract:risk",
+   "prompt_sha256": "a432af61925edd44a5ed1d102de472d8f8ea223add730d8f5c9f2843bc14ede0",
+   "cached": true,
+   "ms": 6914,
+   "first_run_at": "2026-12-12T15:24:45.134265+00:00"
+  }
+ ],
+ "gates": {
+  "pilot_gate_fields_95": true,
+  "pilot_gate_calc_100": true,
+  "traceability_100": false,
+  "sections_90": true
+ }
+}

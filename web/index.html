@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPOLens · IPO appraisal workbench</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true"></span><b>IPO</b><span class="accent">Lens</span><span class="sub">Treasury · DCM Investments</span></div>
+  <div class="concept">Concept for AU SFB · not an official AU product · decision support only</div>
+  <div id="userbox" class="userbox"></div>
+</header>
+<main id="app" aria-live="polite"></main>
+<div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true"><div class="modal-head"><b id="modal-title"></b><button class="btn ghost" id="modal-close">Close</button></div><div id="modal-body" class="modal-body"></div></div></div>
+<div id="toast" class="toast" hidden role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

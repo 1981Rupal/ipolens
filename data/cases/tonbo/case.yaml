@@ -1,0 +1,31 @@
+# Case configuration: the only file that changes per IPO (plus its documents and snapshots).
+case_id: tonbo-2026
+issuer: Tonbo Imaging India Limited
+board: mainboard              # mainboard | sme
+exchanges: [NSE, BSE]
+policy: AU-IP-DEMO-2026.1
+
+documents:
+  - {id: rhp, file: rhp.pdf, type: RHP, tier: 1, version_date: 2026-10-10, source_owner: "Issuer (filed with SEBI, NSE, BSE)", confidentiality: public}
+
+# Periods in the order they appear as columns in the restated summary tables.
+# `header` lists text that must appear in the table header for the column mapping to be trusted.
+periods:
+  - {id: Q1FY27, type: stub,   months: 3,  end: 2026-06-30, column: 1, header: ["June 30", "2026"]}
+  - {id: FY26,   type: annual, months: 12, end: 2026-03-31, column: 2, header: ["March 31", "2026"]}
+  - {id: FY25,   type: annual, months: 12, end: 2025-03-31, column: 3, header: ["2025"]}
+  - {id: FY24,   type: annual, months: 12, end: 2024-03-31, column: 4, header: ["2024"]}
+
+snapshots: snapshots.yaml
+gold: gold.json
+
+# Bank-side inputs for this appraisal. `null` means not yet supplied: dependent checks stay pending.
+bank_inputs:
+  proposed_bid_cr: 25
+  existing_group_exposure_cr: null
+  issuer_limit_cr: null
+  issuer_exposure_cr: null
+  annual_ipo_limit_cr: null
+  annual_ipo_used_cr: null
+  cme_limit_cr: null
+  cme_used_cr: null

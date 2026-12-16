@@ -1,0 +1,13 @@
+# Runtime (versions verified with the test suite on Python 3.13)
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pymupdf==2.2
+openpyxl==3.1.5
+python-docx==1.2.0
+PyYAML==6.0.4
+SQLAlchemy==2.1.10
+httpx==0.29.0
+python-multipart==0.0.34
+# PostgreSQL driver for the bank deployment (SQLite needs nothing)
+psycopg[binary]==3.3.10

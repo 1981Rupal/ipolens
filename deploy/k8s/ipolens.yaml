@@ -1,0 +1,57 @@
+# Reference manifests for the bank's private Kubernetes / OpenShift cluster.
+# Secrets (IPOLENS_SECRET, DB URL) come from the bank's vault via an ExternalSecret; never from Git.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ipolens, labels: {app: ipolens}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: ipolens}}
+  template:
+    metadata: {labels: {app: ipolens}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: app
+          image: registry.bank.internal/ipolens:1.0.0
+          ports: [{containerPort: 8000}]
+          envFrom: [{secretRef: {name: ipolens-secrets}}]
+          env:
+            - {name: IPOLENS_ENV, value: production}
+            - {name: IPOLENS_LLM_PROVIDER, value: vllm}
+            - {name: IPOLENS_LLM_BASE_URL, value: http://llm.ipolens.svc:8000/v1}
+            - {name: IPOLENS_LLM_LOCALITY, value: on_premise}
+          readinessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 30}
+          resources: {requests: {cpu: "500m", memory: 1Gi}, limits: {cpu: "2", memory: 4Gi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: var, mountPath: /app/var}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - {name: var, persistentVolumeClaim: {claimName: ipolens-objects}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ipolens}
+spec: {selector: {app: ipolens}, ports: [{port: 80, targetPort: 8000}]}
+---
+# Default-deny egress: the app may talk only to its database and the in-cluster model server.
+# Nothing in the appraisal path can reach the internet, so no document text can leave the bank.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: ipolens-egress}
+spec:
+  podSelector: {matchLabels: {app: ipolens}}
+  policyTypes: [Egress, Ingress]
+  ingress: [{from: [{namespaceSelector: {matchLabels: {name: ingress}}}]}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+      ports: [{port: 5432}]
+    - to: [{podSelector: {matchLabels: {app: llm}}}]
+      ports: [{port: 8000}]
+    - to: [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: ipolens-objects}
+spec: {accessModes: [ReadWriteMany], resources: {requests: {storage: 50Gi}}}

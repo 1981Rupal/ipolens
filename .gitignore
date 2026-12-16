@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+var/
+!var/.gitkeep
+.pytest_cache/
+deck-build/node_modules/
+deck-build/*.pptx
+deck-build/render/
+.vercel
+deck-build/shots/

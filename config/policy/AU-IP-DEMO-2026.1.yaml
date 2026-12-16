@@ -1,0 +1,82 @@
+# Investment Policy rules as versioned configuration ("policy as code").
+# Thresholds are taken from the AUreka UC2 problem statement (Task 4). The bank's own clause numbers
+# are not in this package, so `bank_clause` is empty. The engine treats an unmapped clause or a
+# non-approved policy version as "policy version uncertain" and withholds any automated conclusion
+# until a reviewer acknowledges it (problem statement, Task 4, bullet 3).
+policy_id: AU-IP-DEMO
+version: "2026.1"
+status: draft                 # draft | approved | retired
+effective_from: 2026-04-01
+effective_to: null
+source: "AUreka UC2 problem statement, Task 4 (seven mandatory checks). Bank clause numbers to be mapped from the redacted Investment Policy extract."
+
+# Parameters are exposed to the calculation engine as pol_<name>, so limits used in metrics
+# (e.g. the 1% holding cap) come from the policy version, not from code.
+parameters:
+  holding_cap_pct: 1
+  stop_loss_pct: 5
+  min_mcap_cr: 2000
+  min_free_float_pct: 10
+  group_cap_cr: 50
+  min_rating: BBB-
+
+rating_scale: [AAA, AA+, AA, AA-, A+, A, A-, BBB+, BBB, BBB-, BB+, BB, BB-, B+, B, B-, C, D]
+
+rules:
+  - id: RATING
+    label: "Credit rating BBB− (stable) or better"
+    type: rating_floor
+    clause: {ref: "UC2 PS · Task 4 · check 1", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {field: credit_rating, min_grade: BBB-, pass_outlooks: [STABLE, POSITIVE], review_outlooks: [NEGATIVE, DEVELOPING, WATCH]}
+
+  - id: MCAP
+    label: "Post-issue market cap ≥ ₹2,000 Cr"
+    type: metric_threshold
+    clause: {ref: "UC2 PS · Task 4 · check 2", bank_clause: null}
+    applies_to: [mainboard]          # an SME issue is reported as not applicable, not as a fail
+    params: {metric: mcap_cr, op: ">=", value_param: min_mcap_cr, unit: INR Cr, on_below: fail}
+
+  - id: PROFIT_3Y
+    label: "Profitable in each of the preceding 3 years"
+    type: profit_track
+    clause: {ref: "UC2 PS · Task 4 · check 3", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {field: pat, full_years: 3, stub_loss: manual_review}
+
+  - id: FREE_FLOAT
+    label: "Post-issue free float ≥ 10%"
+    type: metric_threshold
+    clause: {ref: "UC2 PS · Task 4 · check 4", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {metric: offer_pct_equity, op: ">=", value_param: min_free_float_pct, unit: "%", on_below: manual_review,
+             basis: "lower bound: offered shares only; promoter/public split after the offer is not in the extracted set"}
+
+  - id: HOLDING_1PCT
+    label: "Bank holding < 1% of post-issue capital"
+    type: holding_cap
+    clause: {ref: "UC2 PS · Task 4 · check 5", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {holding_metric: proposed_holding_pct, cap_param: holding_cap_pct, max_metric: max_bid_cr, amount_metric: proposed_amount_cr}
+
+  - id: GROUP_CAP
+    label: "Industry/group allotment ≤ ₹50 Cr"
+    type: exposure_cap
+    clause: {ref: "UC2 PS · Task 4 · check 6", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {existing_input: existing_group_exposure_cr, amount_metric: proposed_amount_cr, cap_param: group_cap_cr}
+
+  - id: STOP_LOSS
+    label: "5% stop-loss from acquisition price"
+    type: stop_loss
+    clause: {ref: "UC2 PS · Task 4 · check 7", bank_clause: null}
+    applies_to: [mainboard, sme]
+    params: {metric: stop_loss_price, pct_param: stop_loss_pct}
+
+# Issuer, annual and exposure limits (Task 4: "with utilisation and headroom").
+# Limit amounts and utilisation come from the bank's Capital Market Exposure (CME) summary,
+# a restricted internal input. Until it is supplied, each limit is `pending`, never `pass`.
+limits:
+  - {id: LIM_ISSUER, label: "Single-issuer equity exposure limit", limit_input: issuer_limit_cr, used_input: issuer_exposure_cr}
+  - {id: LIM_ANNUAL, label: "Annual IPO investment limit (current FY)", limit_input: annual_ipo_limit_cr, used_input: annual_ipo_used_cr}
+  - {id: LIM_CME, label: "Overall capital market exposure limit", limit_input: cme_limit_cr, used_input: cme_used_cr}

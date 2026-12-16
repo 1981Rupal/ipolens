@@ -1,0 +1,40 @@
+# Source hierarchy (AUreka UC2 problem statement, Task 3), highest first.
+# When two sources disagree beyond tolerance the field is locked and a person decides.
+# The hierarchy is shown to the reviewer as guidance; it is never applied silently.
+version: sources-2026.12.1
+hierarchy:
+  - {tier: 1, id: rhp,        name: "Red Herring Prospectus (RHP)"}
+  - {tier: 2, id: exchange,   name: "Official exchange, issuer or lead-manager filing"}
+  - {tier: 3, id: anchor,     name: "Anchor allocation filing"}
+  - {tier: 4, id: policy,     name: "Investment Policy"}
+  - {tier: 5, id: snapshot,   name: "Approved public-data snapshot (time-stamped)"}
+  - {tier: 6, id: prior_note, name: "Previous IC note or working (format and logic only, never evidence)"}
+
+# Confidentiality levels, lowest first. Users see a document's values only if their clearance
+# is at least the document's level; otherwise values are masked in the UI and in exports.
+confidentiality_levels: [public, internal, confidential, restricted]
+
+# What may leave the bank perimeter for an external (cloud) LLM. On-premise models may read
+# `internal` as well. Restricted inputs (policy extract, CME summary) never go to any LLM.
+llm_egress:
+  external: [public]
+  on_premise: [public, internal]
+
+# Changeable market data must carry a retrieval timestamp; older than max_age is "stale".
+staleness:
+  price_band:      {max_age_hours: 720}
+  issue_metadata:  {max_age_hours: 720}
+  anchor:          {max_age_hours: 720}
+  market_price:    {max_age_hours: 24}
+  default:         {max_age_hours: 168}
+
+# Market inputs that come from outside the RHP. Required ones raise an exception when absent;
+# a reviewer supplies them with source, URL and retrieval timestamp (never typed in silently).
+snapshot_catalogue:
+  price_band_low:          {label: "Price band (floor)", unit: INR, kind: price_band, required: true}
+  price_band_high:         {label: "Price band (cap)", unit: INR, kind: price_band, required: true}
+  lot_size:                {label: "Bid lot", unit: shares, kind: issue_metadata, required: true}
+  employee_discount:       {label: "Employee discount", unit: INR, kind: issue_metadata, required: false}
+  anchor_shares:           {label: "Anchor shares allotted", unit: shares, kind: anchor, required: false}
+  anchor_amount_cr:        {label: "Anchor book", unit: INR Cr, kind: anchor, required: false}
+  issue_size_cr_published: {label: "Issue size (as published)", unit: INR Cr, kind: issue_metadata, required: false}

@@ -1,0 +1,68 @@
+{
+ "case": "tonbo",
+ "issuer": "Tonbo Imaging India Limited",
+ "reader": "pattern",
+ "model": null,
+ "at": "2026-12-12T15:40:02+00:00",
+ "config": {
+  "fields": "fields-2026.12.1",
+  "metrics": "metrics-2026.12.1",
+  "checks": "checks-2026.12.1",
+  "policy": "AU-IP-DEMO-2026.1",
+  "sources": "sources-2026.12.1",
+  "icnote": "icnote-2026.12.1"
+ },
+ "document_sha256": "85e1fde8bb467bb48ef2ef63f771bee0992ab0f916e91a63c911a036ec6533bf",
+ "extraction": {
+  "gold_fields": 91,
+  "value_accuracy_pct": 100.0,
+  "critical_fields": 56,
+  "critical_accuracy_pct": 100.0,
+  "page_agreement_with_gold_pct": 100.0,
+  "evidence_valid_pct": 100.0,
+  "verified_pct": 100.0,
+  "wrong_values": [],
+  "missing_values": []
+ },
+ "calculation": {
+  "checked": 13,
+  "computed": 13,
+  "accuracy_pct": 100.0,
+  "coverage_pct": 100.0,
+  "failures": [],
+  "not_computed": [],
+  "end_to_end_vs_gold_pct": 100.0,
+  "metrics_computed": 60,
+  "metrics_total": 60
+ },
+ "tie_outs": {
+  "pass": 14,
+  "fail": 0,
+  "skipped": 0,
+  "not_applicable": 0
+ },
+ "note_sections_populated_pct": 100.0,
+ "policy": {
+  "pass": 4,
+  "pending": 1,
+  "manual_review": 1,
+  "monitor": 1
+ },
+ "open_exceptions": 9,
+ "time_to_first_draft_s": 2.05,
+ "timings_ms": {
+  "route_index_ms": 111,
+  "pattern_reader_ms": 48,
+  "outline_reader_ms": 1864,
+  "extract_total_ms": 2024,
+  "compute_ms": 15,
+  "calc_ms": 13
+ },
+ "llm_calls": [],
+ "gates": {
+  "pilot_gate_fields_95": true,
+  "pilot_gate_calc_100": true,
+  "traceability_100": true,
+  "sections_90": true
+ }
+}

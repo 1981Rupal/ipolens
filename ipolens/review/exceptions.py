@@ -1,0 +1,131 @@
+"""Exceptions: everything a person must look at, with stable IDs so decisions survive re-runs.
+
+Each exception lists the actions a reviewer may take. The allowed actions are deliberately narrow:
+a policy breach can be acknowledged but not turned into a pass; a source conflict can only be
+resolved by choosing a candidate (with a reason); nothing can be resolved without a reason.
+"""
+from __future__ import annotations
+
+from ..core.numbers import fmt_indian
+
+ACTIONS = {
+    "missing": ["correct", "not_applicable"],
+    "low_confidence": ["accept", "correct"],
+    "reader_disagreement": ["choose", "correct"],
+    "source_conflict": ["choose"],
+    "tie_out": ["acknowledge", "correct"],
+    "stale_data": ["acknowledge", "update_snapshot"],
+    "missing_snapshot": ["update_snapshot"],
+    "timestamp_precision": ["acknowledge"],
+    "calc": ["acknowledge"],
+    "policy_review": ["set_outcome"],
+    "policy_pending": ["supply_input", "correct"],
+    "policy_breach": ["acknowledge"],
+    "limit_pending": ["supply_input"],
+    "policy_version": ["acknowledge"],
+    "ocr": ["acknowledge"],
+    "narrative": ["acknowledge"],
+}
+SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, policy: dict, doc_record: dict | None,
+                     narrative_guard: list[dict], resolutions: dict[str, dict]) -> list[dict]:
+    X: list[dict] = []
+
+    def add(id_, type_, severity, title, detail, **extra):
+        X.append({"id": id_, "type": type_, "severity": severity, "title": title, "detail": detail,
+                  "actions": ACTIONS[type_], **extra})
+
+    for f in fields.values():
+        if f.get("override"):
+            continue
+        crit = f.get("critical")
+        if f["status"] == "missing":
+            add("FLD-" + f["key"], "missing", "high" if crit else "medium", f"Missing: {f['label']}",
+                "Not found on the routed pages. Enter the value with its page, or mark it not applicable. The system never fills it in.",
+                field=f["key"], unit=f["unit"])
+        elif f["status"] == "conflict":
+            add("RDR-" + f["key"], "reader_disagreement", "high" if crit else "medium", f"Readers disagree: {f['label']}",
+                "The code reader and the LLM reader returned different values. The field is locked until you choose.",
+                field=f["key"], unit=f["unit"], candidates=f.get("candidates", []))
+        elif f["status"] == "review":
+            failed = [c["text"] for c in f.get("checks", []) if c.get("ok") is False]
+            add("FLD-" + f["key"], "low_confidence", "high" if crit else "medium", f"Needs review: {f['label']}",
+                f"Extracted {f.get('value')} ({f['unit']}) from PDF p.{f.get('pdf_page')} · " + "; ".join(failed or ["low confidence"]),
+                field=f["key"], unit=f["unit"], value=f.get("value"))
+
+    for t in calc["tie_outs"]:
+        if t["status"] == "fail":
+            add("TIE-" + t["id"], "tie_out", "high", f"Tie-out failed: {t['label']}",
+                t["detail"] + ". One of the inputs is probably mis-extracted; the fields involved are back in review.", fields=t.get("fields", []))
+
+    for c in calc["cross_source"]:
+        if c["status"] == "conflict":
+            add("CNF-" + c["id"], "source_conflict", "high", f"Conflicting value: {c['label']}", c["detail"],
+                candidates=c["candidates"], unit=c.get("unit"), note=c.get("note", ""))
+
+    crit_kinds = {"price_band", "anchor"}
+    date_only = []
+    for s in snapshots:
+        if s["freshness"] in ("stale", "future", "unknown"):
+            add("STL-" + s["key"], "stale_data", "high" if s.get("kind") in crit_kinds else "medium",
+                f"{'Stale' if s['freshness'] == 'stale' else 'Unverifiable timestamp on'} market data: {s['label']}",
+                f"Retrieved {s.get('retrieved_at')} ({s.get('age_hours')} h ago; limit {s['max_age_hours']} h) from {s.get('source')}. Refresh the snapshot or acknowledge.",
+                snapshot=s["key"])
+        if s.get("retrieved_precision") == "date":
+            date_only.append(s["label"])
+    have = {s["key"] for s in snapshots}
+    for key, meta in (reg.sources.get("snapshot_catalogue") or {}).items():
+        if meta.get("required") and key not in have and key not in fields:
+            add("SNP-" + key, "missing_snapshot", "high", f"Market input missing: {meta['label']}",
+                "Not in the RHP (it is fixed later by advertisement). Enter it with its source, URL and retrieval time.", snapshot=key, unit=meta["unit"])
+    if date_only:
+        add("SNP-TIMESTAMP", "timestamp_precision", "medium", "Snapshot retrieval time not recorded",
+            f"{len(date_only)} snapshot(s) carry a retrieval date but no time: {', '.join(date_only)}. Changeable market data should carry a full timestamp.")
+
+    for m in calc["metrics"].values():
+        if m["status"] in ("blocked", "not_meaningful", "division_by_zero", "non_comparable", "unit_mismatch", "error", "flagged"):
+            add("MET-" + m["id"], "calc", "medium", f"Calculation {m['status'].replace('_', ' ')}: {m['label']}", m.get("detail", ""), metric=m["id"])
+
+    for r in policy["rules"]:
+        if r["status"] == "manual_review" and not r.get("reviewed"):
+            add("POL-" + r["id"], "policy_review", "high", f"Policy needs judgement: {r['label']}", r["detail"], policy=r["id"],
+                outcomes=["pass", "conditional", "fail"])
+        elif r["status"] == "pending":
+            add("POL-" + r["id"], "policy_pending", "high", f"Policy input missing: {r['label']}", r["detail"], policy=r["id"],
+                needs_input=r.get("needs_input"), field=(r.get("inputs") or [None])[0] if r["type"] == "rating_floor" else None)
+        elif r["status"] == "fail":
+            add("POL-" + r["id"], "policy_breach", "high", f"Policy breach: {r['label']}", f"{r['actual']} · {r['detail']}", policy=r["id"])
+    for l in policy["limits"]:
+        if l["status"] == "pending":
+            add("LIM-" + l["id"], "limit_pending", "high", f"Limit input missing: {l['label']}", l["detail"], needs_input=l.get("needs_input"))
+        elif l["status"] == "fail":
+            add("LIM-" + l["id"], "policy_breach", "high", f"Limit breach: {l['label']}", l["detail"])
+    if policy.get("uncertain"):
+        add("PVER", "policy_version", "high", "Policy version uncertain", "; ".join(policy["uncertain"]) +
+            ". The system will not support a conclusion until a reviewer confirms the version and thresholds in use.")
+
+    if doc_record and doc_record.get("needs_ocr_unavailable"):
+        pages = doc_record["needs_ocr_unavailable"]
+        add("OCR", "ocr", "low", f"{len(pages)} page(s) have no text layer and no OCR engine",
+            f"PDF pages {', '.join(map(str, pages))} are image-only. None of them was cited for a field. Install Tesseract (included in the Docker image) to read them.")
+
+    for g in narrative_guard:
+        add("NAR-" + g["section"], "narrative", "high", f"AI text contains unsupported numbers ({g['section']})",
+            "Blocked numbers: " + ", ".join(g["numbers"]) + ". They match no verified fact or calculation.")
+
+    ids = set()
+    for x in X:
+        r = resolutions.get(x["id"])
+        x["state"] = "resolved" if r else "open"
+        x["resolution"] = r
+        ids.add(x["id"])
+    # exceptions whose cause disappeared because a person resolved them stay visible, as resolved
+    for rid, r in resolutions.items():
+        if rid not in ids and r.get("exception"):
+            e = r["exception"]
+            X.append({"id": rid, "type": e.get("type"), "severity": e.get("severity", "medium"), "title": e.get("title", rid),
+                      "detail": e.get("detail", ""), "actions": [], "state": "resolved", "resolution": r})
+    X.sort(key=lambda x: (x["state"] != "open", SEV_ORDER[x["severity"]], x["id"]))
+    return X

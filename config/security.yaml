@@ -1,0 +1,18 @@
+# Role-based access control. In production, identities come from the bank's IdP (OIDC / AD);
+# the demo users below exist only when IPOLENS_ENV != production.
+version: security-2026.12.1
+roles:
+  analyst:   {clearance: confidential, permissions: [case.read, case.create, case.run, exception.resolve, comment.write, section.approve, export.download]}
+  reviewer:  {clearance: confidential, permissions: [case.read, case.run, exception.resolve, comment.write, section.approve, export.download]}
+  approver:  {clearance: restricted,   permissions: [case.read, comment.write, case.approve, recommendation.write, export.download, input.restricted]}
+  auditor:   {clearance: restricted,   permissions: [case.read, audit.read, audit.verify, export.download]}
+  admin:     {clearance: internal,     permissions: [case.read, config.read, audit.verify]}
+
+# Maker-checker: the person who prepares or resolves cannot give final approval for the same version.
+maker_checker: true
+
+demo_users:
+  - {username: analyst,  name: "Asha (DCM analyst)",       role: analyst,  password: "demo-analyst"}
+  - {username: reviewer, name: "Rohan (DCM reviewer)",     role: reviewer, password: "demo-reviewer"}
+  - {username: approver, name: "Meera (Head, Treasury)",   role: approver, password: "demo-approver"}
+  - {username: auditor,  name: "Internal audit",           role: auditor,  password: "demo-auditor"}

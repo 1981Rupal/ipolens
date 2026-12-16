@@ -1,0 +1,48 @@
+# Deterministic checks. Same expression language as metrics.yaml.
+version: checks-2026.12.1
+
+# Tie-outs: arithmetic identities inside the RHP. A failure means one input is probably mis-extracted,
+# so every field involved is pulled back into review.
+tie_outs:
+  - {id: "TI_INCOME_{p}", for_each: all_periods, label: "Revenue + other income = total income ({p})",
+     lhs: "revenue_{p} + other_income_{p}", rhs: "total_income_{p}", abs_tol: 0.05}
+  - {id: "TI_BALANCE_{p}", for_each: all_periods, label: "Equity + liabilities = total assets ({p})",
+     lhs: "total_equity_{p} + total_liabilities_{p}", rhs: "total_assets_{p}", abs_tol: 0.05}
+  - {id: "TI_EPS_{LA}", label: "Diluted EPS × post-issue shares ≈ PAT ({LA}, within 2%)",
+     lhs: "eps_diluted_{LA} * post_offer_shares / MILLION", rhs: "pat_{LA}", pct_tol: 2}
+  - {id: TI_OFS_SHARES, label: "Pre-offer shares = post-offer shares (pure offer for sale)",
+     when: {field: offer_type, contains: "Offer for Sale only"},
+     lhs: "pre_offer_shares", rhs: "post_offer_shares", abs_tol: 0}
+  - {id: "TI_RONW_{LA}", label: "Computed return on average equity = RoNW disclosed in RHP ({LA})",
+     lhs: "roe_{LA}", rhs: "ronw_{LA}", abs_tol: 0.01}
+  - {id: TI_PEER_AVG, label: "Mean of peer P/Es read from the peer table = industry average P/E stated in RHP",
+     lhs: "mean({prefix:peer_pe_})", rhs: "peer_pe_avg", abs_tol: 0.01}
+  - {id: TI_PEER_LOW, label: "Lowest peer P/E in the peer table = lowest P/E stated in RHP",
+     lhs: "min({prefix:peer_pe_})", rhs: "peer_pe_low", abs_tol: 0.005}
+  - {id: TI_ANCHOR_PRICE, label: "Anchor filing implies an allocation price at the cap price",
+     lhs: "anchor_implied_price", rhs: "price_band_high", pct_tol: 0.05}
+
+# Cross-source checks: the same quantity from two sources. A gap above tolerance is a material
+# conflict: the field is locked and a person must choose. The system never picks silently.
+# `explainers` are formulas the engine tries in order to explain the gap; a match is shown to the
+# reviewer as a note, never applied automatically.
+cross_source:
+  - id: ISSUE_SIZE
+    label: "Issue size"
+    unit: INR Cr
+    primary: {metric: issue_size_cr, label: "RHP: offer shares × cap price"}
+    secondary: {snapshot: issue_size_cr_published}
+    abs_tol: 0.01
+    explainers:
+      - {formula: "employee_discount_cr", text: "the employee discount: {employee_reservation_shares} reserved shares × {employee_discount} per share"}
+
+# Engine signals: deterministic red/amber flags shown in the IC note's risk section (labelled "calc").
+signals:
+  - {id: SIG_REV_DECLINE, when: "rev_growth_{LA} < 0", severity: amber, text: "Revenue fell {abs:rev_growth_{LA}}% in {LA}"}
+  - {id: SIG_PAT_DECLINE, when: "pat_growth_{LA} < 0", severity: amber, text: "PAT fell {abs:pat_growth_{LA}}% in {LA}"}
+  - {id: SIG_STUB_LOSS, when: "pat_{LS} < 0", severity: red, text: "Loss of ₹{abs:pat_{LS}} mn in the latest stub period ({LS})"}
+  - {id: SIG_NEG_OCF, when: "negative_ocf_periods >= 2", severity: red, text: "Operating cash flow negative in {negative_ocf_periods} of {N_PERIODS} periods"}
+  - {id: SIG_PE_PREMIUM, when: "pe_vs_peers_pct > 0", severity: amber, text: "P/E {pe_{LA}}× is {pe_vs_peers_pct}% above the RHP peer average"}
+  - {id: SIG_LEVERAGE, when: "de_{LA} > 1", severity: amber, text: "Debt to equity above 1× ({de_{LA}}×)"}
+  - {id: SIG_RECEIVABLES, when: "receivable_days_{LA} - receivable_days_{FA} > 60", severity: amber, text: "Receivable days up from {receivable_days_{FA}} to {receivable_days_{LA}}"}
+  - {id: SIG_INVENTORY, when: "inventory_days_{LA} - inventory_days_{FA} > 60", severity: amber, text: "Inventory days up from {inventory_days_{FA}} to {inventory_days_{LA}}"}

@@ -1,0 +1,107 @@
+# IPOLens metric registry. Formulas are a small, safe expression language
+# (+ - * / ** ( ), comparisons, floor/ceil/min/max/abs/countneg). They are evaluated in exact decimal
+# arithmetic on unrounded inputs, and the same formula is written into the Excel Working as a live
+# formula, so the desk can audit every number in Excel.
+#
+# Template variables (resolved from case.yaml periods):
+#   {p}, {p_prev}  each period / consecutive pair, depending on `for_each`
+#   {LA} latest annual period   {FA} first annual period   {LS} latest stub period (if any)
+# Guards:
+#   positive: [names]     denominator must be > 0, otherwise value is "not meaningful" (blocked)
+#   comparable: [names]   inputs must share period type and length, otherwise "non-comparable periods"
+#   units: {name: unit}   input units are checked before computing
+version: metrics-2026.12.1
+
+constants:
+  CRORE: 10000000
+  MILLION: 1000000
+  DAYS: 365
+
+metrics:
+  # ---------------- issue ----------------
+  - {id: issue_size_cr, label: "Issue size at cap price", category: issue, unit: INR Cr,
+     formula: "offer_shares * price_band_high / CRORE", units: {offer_shares: shares, price_band_high: INR}}
+  - {id: issue_size_floor_cr, label: "Issue size at floor price", category: issue, unit: INR Cr,
+     formula: "offer_shares * price_band_low / CRORE"}
+  - {id: employee_discount_cr, label: "Employee discount on reserved portion", category: issue, unit: INR Cr,
+     formula: "employee_reservation_shares * employee_discount / CRORE"}
+  - {id: issue_size_net_cr, label: "Issue size at cap, net of employee discount", category: issue, unit: INR Cr,
+     formula: "issue_size_cr - employee_discount_cr"}
+  - {id: mcap_cr, label: "Post-issue market cap at cap price", category: issue, unit: INR Cr,
+     formula: "post_offer_shares * price_band_high / CRORE", units: {post_offer_shares: shares, price_band_high: INR}}
+  - {id: mcap_floor_cr, label: "Post-issue market cap at floor price", category: issue, unit: INR Cr,
+     formula: "post_offer_shares * price_band_low / CRORE"}
+  - {id: offer_pct_equity, label: "Offer as % of post-issue equity", category: issue, unit: "%",
+     formula: "offer_shares / post_offer_shares * 100", positive: [post_offer_shares]}
+  - {id: min_application_inr, label: "Minimum application (1 lot at cap)", category: issue, unit: INR,
+     formula: "lot_size * price_band_high"}
+
+  # ---------------- valuation ----------------
+  - {id: "pe_{LA}", label: "P/E at cap on {LA} diluted EPS", category: valuation, unit: x,
+     formula: "price_band_high / eps_diluted_{LA}", positive: ["eps_diluted_{LA}"]}
+  - {id: pe_vs_peers_pct, label: "P/E premium (+) / discount (−) to peer average", category: valuation, unit: "%",
+     formula: "(pe_{LA} / peer_pe_avg - 1) * 100", positive: [peer_pe_avg]}
+  - {id: pe_vs_peer_low_pct, label: "P/E premium (+) / discount (−) to cheapest peer", category: valuation, unit: "%",
+     formula: "(pe_{LA} / peer_pe_low - 1) * 100", positive: [peer_pe_low]}
+  - {id: "pb_{LS}", label: "Price to NAV ({LS})", category: valuation, unit: x,
+     formula: "price_band_high / nav_{LS}", positive: ["nav_{LS}"]}
+
+  # ---------------- growth ----------------
+  - {id: "rev_growth_{p}", for_each: annual_pairs, label: "Revenue growth {p}", category: growth, unit: "%",
+     formula: "(revenue_{p} / revenue_{p_prev} - 1) * 100", positive: ["revenue_{p_prev}"], comparable: ["revenue_{p}", "revenue_{p_prev}"]}
+  - {id: "pat_growth_{p}", for_each: annual_pairs, label: "PAT growth {p}", category: growth, unit: "%",
+     formula: "(pat_{p} / pat_{p_prev} - 1) * 100", positive: ["pat_{p_prev}"], comparable: ["pat_{p}", "pat_{p_prev}"]}
+  - {id: revenue_cagr, label: "Revenue CAGR {FA}–{LA}", category: growth, unit: "%",
+     formula: "((revenue_{LA} / revenue_{FA}) ** (1 / (N_ANNUAL - 1)) - 1) * 100", positive: ["revenue_{FA}"], comparable: ["revenue_{LA}", "revenue_{FA}"]}
+
+  # ---------------- margins ----------------
+  - {id: "ebitda_{p}", for_each: all_periods, label: "EBITDA {p} (PBT + finance costs + D&A − other income)", category: margins, unit: INR mn,
+     formula: "pbt_{p} + finance_costs_{p} + depreciation_{p} - other_income_{p}"}
+  - {id: "ebitda_margin_{p}", for_each: all_periods, label: "EBITDA margin {p}", category: margins, unit: "%",
+     formula: "ebitda_{p} / revenue_{p} * 100", positive: ["revenue_{p}"]}
+  - {id: "pat_margin_{p}", for_each: all_periods, label: "PAT margin {p} (on total income)", category: margins, unit: "%",
+     formula: "pat_{p} / total_income_{p} * 100", positive: ["total_income_{p}"]}
+
+  # ---------------- leverage and returns ----------------
+  - {id: "de_{p}", for_each: all_periods, label: "Debt to equity {p}", category: leverage, unit: x,
+     formula: "(st_borrowings_{p} + lt_borrowings_{p}) / total_equity_{p}", positive: ["total_equity_{p}"]}
+  - {id: "interest_cover_{p}", for_each: all_periods, label: "Interest cover {p} ((PBT + finance costs) ÷ finance costs)", category: leverage, unit: x,
+     formula: "(pbt_{p} + finance_costs_{p}) / finance_costs_{p}", positive: ["finance_costs_{p}"]}
+  - {id: "roe_{p}", for_each: annual_pairs, label: "Return on average equity {p}", category: returns, unit: "%",
+     formula: "pat_{p} / ((total_equity_{p} + total_equity_{p_prev}) / 2) * 100", positive: ["total_equity_{p}", "total_equity_{p_prev}"]}
+
+  # ---------------- working capital and cash ----------------
+  - {id: "receivable_days_{p}", for_each: annual, label: "Receivable days {p}", category: working_capital, unit: days,
+     formula: "trade_receivables_{p} / revenue_{p} * DAYS", positive: ["revenue_{p}"]}
+  - {id: "inventory_days_{p}", for_each: annual, label: "Inventory days {p} (on revenue)", category: working_capital, unit: days,
+     formula: "inventories_{p} / revenue_{p} * DAYS", positive: ["revenue_{p}"]}
+  - {id: "ocf_to_pat_{p}", for_each: annual, label: "Cash conversion {p} (OCF ÷ PAT)", category: cash, unit: x,
+     formula: "ocf_{p} / pat_{p}", positive: ["pat_{p}"]}
+  - {id: negative_ocf_periods, label: "Periods with negative operating cash flow", category: cash, unit: count,
+     formula: "countneg({all:ocf})"}
+
+  # ---------------- anchor ----------------
+  - {id: anchor_pct_issue, label: "Anchor book as % of issue (at cap)", category: anchor, unit: "%",
+     formula: "anchor_amount_cr / issue_size_cr * 100", positive: [issue_size_cr]}
+  - {id: anchor_shares_pct_offer, label: "Anchor shares as % of offer", category: anchor, unit: "%",
+     formula: "anchor_shares / offer_shares * 100", positive: [offer_shares]}
+  - {id: anchor_implied_price, label: "Anchor allocation price implied by filing", category: anchor, unit: INR,
+     formula: "anchor_amount_cr * CRORE / anchor_shares", positive: [anchor_shares]}
+
+  # ---------------- bank position and limits ----------------
+  - {id: max_holding_shares, label: "Max shares the bank may hold (strictly below the holding cap)", category: limits, unit: shares,
+     formula: "ceil(post_offer_shares * pol_holding_cap_pct / 100) - 1"}
+  - {id: max_bid_cr, label: "Max bid value under the holding cap (at cap price)", category: limits, unit: INR Cr,
+     formula: "max_holding_shares * price_band_high / CRORE"}
+  - {id: proposed_lots, label: "Proposed bid in whole lots", category: limits, unit: lots,
+     formula: "floor(proposed_bid_cr * CRORE / (price_band_high * lot_size))", positive: [lot_size]}
+  - {id: proposed_shares, label: "Proposed shares (whole lots)", category: limits, unit: shares,
+     formula: "proposed_lots * lot_size"}
+  - {id: proposed_amount_cr, label: "Proposed bid amount (whole lots, at cap)", category: limits, unit: INR Cr,
+     formula: "proposed_shares * price_band_high / CRORE"}
+  - {id: proposed_holding_pct, label: "Proposed holding as % of post-issue equity", category: limits, unit: "%",
+     formula: "proposed_shares / post_offer_shares * 100", positive: [post_offer_shares]}
+  - {id: holding_headroom_cr, label: "Headroom under the holding cap", category: limits, unit: INR Cr,
+     formula: "max_bid_cr - proposed_amount_cr"}
+  - {id: stop_loss_price, label: "Stop-loss trigger (on cap price as acquisition cost)", category: limits, unit: INR,
+     formula: "price_band_high * (1 - pol_stop_loss_pct / 100)"}

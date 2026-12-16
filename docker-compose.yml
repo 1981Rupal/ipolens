@@ -1,0 +1,36 @@
+# Laptop / pilot stack. `docker compose up` = app + PostgreSQL.
+# `docker compose --profile onprem-llm up` adds an Ollama model server inside the same network.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ipolens
+      POSTGRES_USER: ipolens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ipolens-dev-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U ipolens"], interval: 5s, retries: 10}
+
+  app:
+    build: .
+    depends_on: {db: {condition: service_healthy}}
+    ports: ["8000:8000"]
+    environment:
+      IPOLENS_ENV: ${IPOLENS_ENV:-development}
+      IPOLENS_SECRET: ${IPOLENS_SECRET:?set IPOLENS_SECRET in .env}
+      IPOLENS_DB_URL: postgresql+psycopg://ipolens:${POSTGRES_PASSWORD:-ipolens-dev-only}@db:5432/ipolens
+      IPOLENS_LLM_PROVIDER: ${IPOLENS_LLM_PROVIDER:-none}
+      IPOLENS_LLM_MODEL: ${IPOLENS_LLM_MODEL:-qwen3.5:4b}
+      IPOLENS_LLM_BASE_URL: ${IPOLENS_LLM_BASE_URL:-http://llm:11434}
+      IPOLENS_LLM_LOCALITY: on_premise
+    volumes: [appdata:/app/var]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  llm:
+    profiles: ["onprem-llm"]
+    image: ollama/ollama:latest
+    volumes: [models:/root/.ollama]
+    # pull once: docker compose exec llm ollama pull qwen3.5:4b
+
+volumes: {pgdata: {}, appdata: {}, models: {}}
