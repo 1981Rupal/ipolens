@@ -7,6 +7,7 @@ IPOLens is one stateless application image plus a database and a file store. The
 | Stage | Setup | Notes |
 |---|---|---|
 | Laptop / demo | `uvicorn ipolens.api.app:app` with SQLite and local files | No internet needed. Deterministic reader only, or a local Ollama model |
+| Public demo | Vercel serverless (`app.py`, `vercel.json`): https://ipolens-platform.vercel.app | `VERCEL=1` switches state to `/tmp`, runs jobs inline, appraises the reference case on start and disables uploads. State is per instance and not durable: demo only |
 | Pilot (DCM desk) | `docker compose up` (app + PostgreSQL); `--profile onprem-llm` adds an Ollama model server | One VM in the bank DC; run beside the manual process for live IPOs |
 | Production | Bank Kubernetes/OpenShift: 2+ app replicas, managed PostgreSQL, shared object store (PVC or S3-compatible on prem), vLLM on a GPU node, IdP in front (OIDC) | `deploy/k8s/ipolens.yaml`: non-root, read-only filesystem, default-deny egress |
 | Air-gapped | Same as production; the image already contains the UI assets (no CDN) and Tesseract; models are loaded from an internal registry | Gemini (external) is disabled by configuration |

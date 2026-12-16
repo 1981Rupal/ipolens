@@ -8,8 +8,8 @@ const path = require("path");
 const { applyTheme } = require(process.env.PPTX_SKILL + "/scripts/apply_theme.js");
 
 const LINKS = {
-  repo: process.env.REPO_URL || "github.com/<your-account>/ipolens",
-  demo: process.env.DEMO_URL || "ipolens.vercel.app",
+  repo: process.env.REPO_URL || "github.com/1981Rupal/ipolens",
+  demo: process.env.DEMO_URL || "ipolens-platform.vercel.app",
   poc: "huggingface.co/spaces/RupalSharma/ipolens",
 };
 const SHOT = f => path.join(__dirname, "shots", f);
@@ -96,9 +96,9 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   text(s, "Team", { x: 0.7, y: 5.75, w: 2.5, h: 0.3, fontSize: 12, color: "B5B5B5" });
   text(s, "Rupal's Team · Rupal Sharma", { x: 0.7, y: 6.05, w: 3.5, h: 0.4, fontSize: 15, bold: true, color: H.white });
   text(s, "Code", { x: 4.6, y: 5.75, w: 3.5, h: 0.3, fontSize: 12, color: "B5B5B5" });
-  text(s, LINKS.repo, { x: 4.6, y: 6.05, w: 4.2, h: 0.4, fontSize: 15, bold: true, color: H.peachlt });
+  text(s, [{ text: LINKS.repo, options: { hyperlink: { url: "https://" + LINKS.repo }, color: H.peachlt } }], { x: 4.6, y: 6.05, w: 4.2, h: 0.4, fontSize: 15, bold: true });
   text(s, "Live demo", { x: 9.0, y: 5.75, w: 3.5, h: 0.3, fontSize: 12, color: "B5B5B5" });
-  text(s, LINKS.demo, { x: 9.0, y: 6.05, w: 3.8, h: 0.4, fontSize: 15, bold: true, color: H.peachlt });
+  text(s, [{ text: LINKS.demo, options: { hyperlink: { url: "https://" + LINKS.demo }, color: H.peachlt } }], { x: 9.0, y: 6.05, w: 3.8, h: 0.4, fontSize: 15, bold: true });
   s.addNotes("IPOLens turns a Red Herring Prospectus into the DCM desk's IPO Working and IC note. In the idea round we showed a browser prototype. For Round 3 we built the real thing: a Python platform with an API, a reviewer workbench, an evidence store, tests and deployment files, running on the Tonbo Imaging RHP.");
 
   // ================================================================ 2 · problem
@@ -412,7 +412,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
     const x = lx[i];
     s.addImage({ data: ic, x, y: 5.0, w: 0.4, h: 0.4, altText: h });
     text(s, h, { x: x + 0.55, y: 4.95, w: lw[i], h: 0.3, fontSize: 12, color: "B5B5B5" });
-    text(s, u, { x: x + 0.55, y: 5.25, w: lw[i], h: 0.6, fontSize: 13, bold: true, color: H.white });
+    text(s, [{ text: u, options: { hyperlink: { url: "https://" + u }, color: H.white } }], { x: x + 0.55, y: 5.25, w: lw[i], h: 0.6, fontSize: 13, bold: true });
   });
   text(s, "Rupal's Team · Rupal Sharma · Thank you, questions welcome", { x: 0.7, y: 6.4, w: 10, h: 0.4, fontSize: 14, color: "B5B5B5" });
   s.addNotes("Close on the two links: the GitHub repository with the full source and documentation, and the live demo running the real platform. Demo logins are on the sign-in page.");

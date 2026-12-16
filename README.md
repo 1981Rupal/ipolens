@@ -11,6 +11,15 @@ This repository is the production-shaped successor to the static proof of concep
 service that runs inside the bank's perimeter. It has a Python engine, a REST API, a reviewer workbench, an evidence store,
 an evaluation harness and 86 automated tests.
 
+**Live demo:** https://ipolens-platform.vercel.app · sign in with any demo role on the first page, then press **Run** as the analyst to start a fresh review cycle.
+It is a shared public instance on a free serverless plan (Mumbai region) with the public Tonbo RHP: review state can reset, uploads and the LLM reader are off. The local and Docker setups below are persistent and complete.
+
+| Exceptions first | Every value on its real page |
+|---|---|
+| ![Exception queue](docs/screenshots/exceptions.png) | ![Evidence viewer](docs/screenshots/evidence.png) |
+| **Approved note, human recommendation** | **Hash-chained audit and versions** |
+| ![IC note](docs/screenshots/note_reco.png) | ![Audit trail](docs/screenshots/audit.png) |
+
 ---
 
 ## Measured results (Tonbo Imaging RHP, 554 pages)
