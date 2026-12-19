@@ -10,7 +10,8 @@ const { applyTheme } = require(process.env.PPTX_SKILL + "/scripts/apply_theme.js
 const LINKS = {
   repo: process.env.REPO_URL || "github.com/1981Rupal/ipolens",
   demo: process.env.DEMO_URL || "ipolens-platform.vercel.app",
-  poc: "huggingface.co/spaces/RupalSharma/ipolens",
+  evals: "github.com/1981Rupal/ipolens/tree/main/reports",
+  video: process.env.VIDEO_URL || "",
 };
 const SHOT = f => path.join(__dirname, "shots", f);
 
@@ -39,7 +40,7 @@ async function icon(Icon, hex, size = 256) {
 const FOOT = `IPOLens · Concept for AU SFB · not an official AU product`;
 pres.defineSlideMaster({
   title: "DARK", background: { color: H.dark },
-  objects: [],
+  objects: [{ text: { text: FOOT, options: { x: 0.6, y: 7.0, w: 9, h: 0.3, fontSize: 10, color: "9A9A9A", margin: 0 } } }],
   slideNumber: { x: 12.3, y: 7.0, w: 0.6, h: 0.3, color: "8C8C8C", fontSize: 10, align: "right" },
 });
 pres.defineSlideMaster({
@@ -82,7 +83,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   text(s, "AUREKA · AU SMALL FINANCE BANK · USE CASE 2 · ROUND 3", { x: 0.7, y: 0.6, w: 9, h: 0.35, fontSize: 13, bold: true, color: H.peachlt, charSpacing: 3 });
   s.addText([{ text: "IPO", options: { color: H.white } }, { text: "Lens", options: { color: H.peachlt } }],
     { isTextBox: true, x: 0.7, y: 1.3, w: 8, h: 1.5, fontSize: 88, bold: true, margin: 0, fontFace: "Calibri" });
-  text(s, "From a 554-page prospectus to an approved IC note, with every number traced to its page. Now a deployable platform, not a prototype.",
+  text(s, "From a 554-page prospectus to an approved IC note, with every number traced to its page. A production-shaped prototype the bank can pilot on-premise.",
     { x: 0.7, y: 3.0, w: 7.6, h: 1.3, fontSize: 24, bold: true, color: H.white });
   const chips = [["AI reads & writes", H.terra, H.white], ["Code computes & checks", "333333", H.white], ["Humans decide", H.white, H.purple]];
   let cx = 0.7;
@@ -129,7 +130,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   // ================================================================ 3 · what we built
   s = content("Problem and solution", "02 · Our answer", "A bank-ready platform, measured on the Tonbo RHP");
   const stats = [["91/91", "fields verified against their RHP page (56/56 critical)"], ["100%", "calculation accuracy vs independent exact arithmetic"],
-    ["14/14", "internal RHP tie-outs pass"], ["2.1 s", "machine time to a first draft of the Working and IC note"], ["86", "automated tests: accuracy, edge cases, governance, tampering"]];
+    ["14/14", "internal RHP tie-outs pass"], ["~2 s", "machine time to a first draft of the Working and IC note"], ["147", "automated tests: accuracy, edge cases, governance, tampering"]];
   stats.forEach(([n, l], i) => {
     const x = 0.6 + i * 2.46;
     card(s, x, 1.95, 2.28, 2.1, i === 1 ? H.greenbg : H.peach, "stat" + i);
@@ -137,7 +138,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
     text(s, l, { x: x + 0.2, y: 3.0, w: 1.95, h: 0.95, fontSize: 13, color: H.ink });
   });
   const steps = [["Idea round", "Static browser prototype on Hugging Face: one page, data in browser memory, no login."],
-    ["Round 3 (this build)", "Python engine + REST API + reviewer workbench + append-only evidence store + Excel/Word/PDF outputs + 86 tests + Docker/Kubernetes files."],
+    ["Round 3 (this build)", "Python engine + REST API + reviewer workbench + append-only evidence store + Excel/Word/PDF outputs + 147 tests + Docker/Kubernetes files."],
     ["Pilot (next)", "Run beside the manual process on live IPOs inside the bank; on-prem LLM; gates measured by the built-in evaluation harness."]];
   steps.forEach(([h, d], i) => {
     const y = 4.4 + i * 0.8;
@@ -166,7 +167,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
 
   // ================================================================ 5 · key features
   pres.addSection({ title: "Features and architecture" });
-  s = content("Features and architecture", "04 · Key features", "Every task in the problem statement, implemented and tested");
+  s = content("Features and architecture", "04 · Key features", "Every task in the problem statement, built and tested on one IPO");
   const feats = [
     [I.file, "Ingestion (Task 1)", "Checksum, type, version, owner, confidentiality; printed-page mapping; OCR path; time-stamped snapshots with staleness checks."],
     [I.eye, "Extraction with citations (Task 2)", "Value, unit, period, page, verbatim excerpt, confidence score and status. Missing fields are flagged, never filled."],
@@ -223,7 +224,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
     ["Engine", "Python 3.12 · safe AST formulas · exact Decimal", "No eval(); same formulas become Excel formulas"],
     ["API and UI", "FastAPI · vanilla-JS workbench (no CDN)", "Thin API; UI runs inside a closed network"],
     ["Store", "SQLAlchemy: SQLite (laptop) / PostgreSQL (bank)", "Append-only triggers on both; hash-chained audit"],
-    ["Outputs", "openpyxl · python-docx · PyMuPDF Story (PDF)", "The desk's own formats from one note model"],
+    ["Outputs", "openpyxl · python-docx · PyMuPDF Story (PDF)", "Standard Excel, Word and PDF from one note model"],
     ["Deploy", "Docker · docker-compose · Kubernetes · Vercel demo", "Non-root, read-only FS, default-deny egress"]];
   s.addTable(rows.map((r, i) => r.map(c => ({ text: c, options: i === 0 ? { bold: true, color: H.white, fill: { color: H.purple } } : { color: H.ink } }))),
     { x: 0.6, y: 1.9, w: 8.4, colW: [1.6, 3.6, 3.2], fontSize: 12, border: { type: "solid", color: H.line, pt: 1 }, rowH: 0.48, valign: "middle", margin: 0.06 });
@@ -259,13 +260,13 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   });
   card(s, 8.6, 1.95, 4.1, 3.15, H.white, "measured", { line: H.line, shadow: true });
   text(s, "Measured on Tonbo, on-prem 4B model on a laptop", { x: 8.8, y: 2.1, w: 3.7, h: 0.5, fontSize: 13, bold: true, color: H.purple });
-  const m = [["98.2%", "critical values right, LLM alone"], ["33%", "of LLM excerpts were verbatim"], ["100%", "values + evidence, both readers"]];
+  const m = [["96.4%", "critical values right, LLM alone"], ["30%", "of LLM excerpts were verbatim"], ["0", "values picked silently: disagreements go to a person"]];
   m.forEach(([n, l], i) => {
     text(s, n, { x: 8.8, y: 2.7 + i * 0.78, w: 1.5, h: 0.6, fontSize: 26, bold: true, color: i === 1 ? H.terra : H.green, valign: "middle" });
     text(s, l, { x: 10.35, y: 2.7 + i * 0.78, w: 2.25, h: 0.6, fontSize: 12, color: H.ink, valign: "middle" });
   });
   card(s, 0.6, 5.35, 12.1, 1.3, H.lilac, "finding");
-  text(s, "Finding: changing one sentence of the prompt cost the model 5 points. It read PBT from the wrong row (1,000.41 vs 992.65) and invented a share count. Both errors were caught by the evidence check and by disagreement with the code reader, so prompts are versioned configuration that model validation must cover.",
+  text(s, "Finding: in an earlier run, changing one sentence of the prompt cost the model 5 points (PBT from the wrong row, an invented share count). Both errors were caught by the evidence check and by disagreement with the code reader, so prompts are versioned configuration that model validation must cover.",
     { x: 0.85, y: 5.5, w: 11.6, h: 1.05, fontSize: 14, color: H.ink });
   s.addNotes("A single LLM produces plausible but unverifiable values. Our model alone was good at values but poor at quoting. Together with the code reader we get exact evidence and a second opinion, and the four fields the model could not confirm go to a person.");
 
@@ -296,9 +297,9 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   pres.addSection({ title: "Demo" });
   s = content("Demo", "09 · Solution walkthrough", "Run, review, decide: the reviewer sees exceptions first");
   s.addImage({ path: SHOT("exceptions.png"), x: 4.75, y: 1.85, w: 7.95, h: 4.97, altText: "Exceptions queue after a run" });
-  const walk = [["Analyst runs the appraisal", "First draft in about 3 s: 91/91 verified, conclusion withheld."], ["Exceptions first", "Conflict, missing CME inputs, policy judgement, unmapped clauses."],
+  const walk = [["Analyst runs the appraisal", "First draft in seconds: 91/91 verified, conclusion withheld."], ["Exceptions first", "Conflict, missing CME inputs, policy judgement, unmapped clauses."],
     ["Every decision needs a reason", "Written to the hash-chained audit trail; a new version is generated."], ["Reviewer judges, approves sections", "Approval binds to the section's fingerprint."],
-    ["Approver writes the recommendation", "Maker-checker: anyone who worked on the cycle cannot approve it."]];
+    ["Approver writes the recommendation", "Maker-checker: no one who prepared or reviewed the cycle can approve it; the amount must equal the tested amount."]];
   walk.forEach(([h, d], i) => {
     const y = 1.9 + i * 0.98;
     s.addShape(pres.shapes.OVAL, { x: 0.6, y: y + 0.02, w: 0.4, h: 0.4, fill: { color: H.terra }, line: { color: H.white }, objectName: "w" + i });
@@ -341,8 +342,8 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   s = content("Results", "12 · Performance metrics", "Every acceptance indicator measured by the harness in the repo");
   s.addChart(pres.charts.BAR, [
     { name: "Code reader", labels: ["Critical fields correct", "Evidence verbatim on page", "Verified with no human touch"], values: [100, 100, 100] },
-    { name: "On-prem LLM only", labels: ["Critical fields correct", "Evidence verbatim on page", "Verified with no human touch"], values: [98.2, 33.0, 33.0] },
-    { name: "Code + LLM", labels: ["Critical fields correct", "Evidence verbatim on page", "Verified with no human touch"], values: [100, 100, 95.6] }],
+    { name: "On-prem LLM only", labels: ["Critical fields correct", "Evidence verbatim on page", "Verified with no human touch"], values: [96.4, 29.7, 29.7] },
+    { name: "Code + LLM", labels: ["Critical fields correct", "Evidence verbatim on page", "Verified with no human touch"], values: [98.2, 98.9, 94.5] }],
     { x: 0.6, y: 1.85, w: 6.6, h: 4.9, barDir: "col", barGrouping: "clustered", chartColors: [H.green, H.terra, H.purple],
       showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 11, dataLabelFormatCode: "General", dataLabelColor: "333333", dataLabelFontFace: "+mn-lt",
       valAxisMaxVal: 110, valAxisMinVal: 0, valAxisHidden: true, valGridLine: { style: "none" }, catGridLine: { style: "none" },
@@ -351,7 +352,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   const sc = [["Evaluation area (weight)", "Target", "Measured"],
     ["Extraction accuracy (20%)", "≥95% mandatory", "100% (56/56)"], ["Numerical accuracy (20%)", "100%", "100% (13 + 23 checks)"],
     ["Source traceability (15%)", "100% linked", "100% verbatim on page"], ["Policy compliance (15%)", "all limits tested", "7 checks + 3 limits; gaps raised"],
-    ["Output completeness (10%)", "≥90% sections", "100% (11/11)"], ["Productivity (10%)", "≥60% faster", "2.1 s machine draft; pilot measures desk time"],
+    ["Output completeness (10%)", "≥90% sections", "100% (11/11)"], ["Productivity (10%)", "≥60% faster", "~2 s machine draft; desk time to be measured in a pilot"],
     ["Usability, auditability (10%)", "correct, approve, regenerate", "all, with diffs and hash chain"]];
   s.addTable(sc.map((r, i) => r.map((c, j) => ({ text: c, options: i === 0 ? { bold: true, color: H.white, fill: { color: H.purple } } : { color: j === 2 ? H.green : H.ink, bold: j === 2 } }))),
     { x: 7.5, y: 1.9, w: 5.2, colW: [2.0, 1.45, 1.75], fontSize: 11, border: { type: "solid", color: H.line, pt: 1 }, rowH: 0.56, valign: "middle", margin: 0.05 });
@@ -363,7 +364,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
     [I.mask, "What a model may see", "Egress guard by confidentiality: external models see public RHP text only; policy and CME data never reach any model; PII masked."],
     [I.people, "Maker-checker", "Roles and clearances; judgement calls need a reviewer; the approver cannot have touched the cycle."],
     [I.chain, "Tamper-evident", "Append-only tables enforced by database triggers; hash-chained audit. A test edits a row as a DBA and the chain pinpoints it."],
-    [I.shield, "Prompt-injection safe", "The document is untrusted data; an injected value still has to be found verbatim on the page (tested)."],
+    [I.shield, "Prompt-injection resistant", "The document is untrusted data; a model answer only counts if its excerpt is found on the page (tested)."],
     [I.gear, "Reproducible", "Pure recomputation, pinned decimal context, prompt cache and config hash on every output."]];
   gov.forEach(([ic, h, d], i) => {
     const col = i % 2, row = Math.floor(i / 2), x = 0.6 + col * 6.1, y = 1.9 + row * 1.6;
@@ -377,7 +378,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   // ================================================================ 15 · impact and path
   pres.addSection({ title: "Impact and next steps" });
   s = content("Impact and next steps", "14 · Impact and path to production", "From proof of concept to every IPO, gate by gate");
-  const ph = [["Built", "Round 3 platform", "91/91 fields · 100% maths · 86 tests · public demo", H.peach, H.terra],
+  const ph = [["Built", "Round 3 platform", "91/91 fields · 100% maths · 147 tests · public demo", H.peach, H.terra],
     ["Pilot", "Beside the DCM desk", "live IPOs, on-prem LLM, bank IdP · gate: ≥95% fields, 100% maths, reviewer sign-off", H.greenbg, H.green],
     ["Scale", "All Mainboard and SME IPOs", "config-only onboarding · gate: ≥60% faster first draft", H.lilac, H.purple]];
   ph.forEach(([tag, h, d, bg, col], i) => {
@@ -406,7 +407,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
   text(s, "Faster first drafts.", { x: 0.7, y: 1.7, w: 10, h: 1.0, fontSize: 54, bold: true, color: H.white });
   text(s, "Every number defensible.", { x: 0.7, y: 2.65, w: 11, h: 1.0, fontSize: 54, bold: true, color: H.peachlt });
   text(s, "AI reads and writes. Code computes and checks. Humans decide.", { x: 0.7, y: 3.75, w: 10, h: 0.5, fontSize: 20, color: "DDDDDD" });
-  const ln = [[I.git, "Source code", LINKS.repo], [I.globe, "Live demo (full platform)", LINKS.demo], [I.hf, "Idea-round prototype", LINKS.poc]];
+  const ln = [[I.git, "Source code", LINKS.repo], [I.globe, "Live demo (full platform)", LINKS.demo], (LINKS.video ? [I.hf, "Demo video (8 min)", LINKS.video] : [I.hf, "Evaluation scorecards", LINKS.evals])];
   const lx = [0.7, 4.75, 8.4], lw = [3.4, 3.0, 4.3];
   ln.forEach(([ic, h, u], i) => {
     const x = lx[i];
