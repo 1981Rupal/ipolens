@@ -34,7 +34,7 @@ def _norm_label(s: str) -> str:
 
 def _base_record(fdef: dict, reg: Registry) -> dict:
     return {"key": fdef["key"], "label": fdef["label"], "group": fdef["group"], "unit": fdef["unit"],
-            "period": fdef.get("period", "-"), "critical": bool(fdef.get("critical")),
+            "period": fdef.get("period", "-"), "critical": bool(fdef.get("critical")), "list": fdef.get("list"),
             "value": None, "pdf_page": None, "rhp_page": None, "excerpt": "", "doc_id": "rhp",
             "source": "RHP", "tier": 1, "reader": READER, "method": "", "notes": [], "mentions": []}
 
@@ -196,7 +196,8 @@ class PatternReader:
                     for rule in spec["rules"]:
                         m = re.search(rule["regex"], t, re.S)
                         if m:
-                            mentions.append({"pdf_page": pg, "value": rule["value"], "excerpt": m.group(0)[:240], "spec": si})
+                            mentions.append({"pdf_page": pg, "value": rule["value"], "excerpt": m.group(0)[:400], "spec": si,
+                                             "evidence_regex": rule["regex"]})
                             break
                     if mentions:
                         break
@@ -236,6 +237,8 @@ class PatternReader:
         first = mentions[0]
         rec.update(value=first["value"], pdf_page=first["pdf_page"], rhp_page=self.doc.printed(first["pdf_page"]),
                    excerpt=first["excerpt"])
+        if first.get("evidence_regex"):
+            rec["evidence_regex"] = first["evidence_regex"]      # a classification, verified by its rule, not as a quote
         distinct = {norm_ws(str(m["value"])) for m in mentions}
         rec["mentions"] = [{"pdf_page": m["pdf_page"], "value": m["value"]} for m in mentions]
         rec["checks_extra"] = {"mentions_agree": len(distinct) == 1, "mention_count": len(mentions)}

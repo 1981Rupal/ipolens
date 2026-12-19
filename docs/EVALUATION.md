@@ -20,26 +20,28 @@ IPOLENS_LLM_PROVIDER=ollama IPOLENS_LLM_MODEL=qwen3.5:4b python -m ipolens.eval.
   calculations". A separate end-to-end figure recomputes the same metrics from *gold* inputs. The unit tests check a further
   23 metrics against hand-written expected values, including the strict 1% boundary (5,72,820 shares).
 - **Output completeness**: the share of non-human IC-note sections with content.
-- **Productivity**: machine time to first draft. Reviewer time is captured in the audit trail (first view to approval) during the pilot. The "≥60% faster" gate is measured there, not claimed here.
+- **Productivity**: machine time to first draft. The *Cycle time* panel (Audit & versions) records, from the audit trail, the time from run to last exception resolved, to sections approved, to final approval, per role, with the number of human actions; a timed pilot uses it. The "≥60% faster" gate is measured there, not claimed here.
 
-## Results (12 Dec 2026, Tonbo RHP, 554 pages)
+## Results (re-run 19 Dec 2026 after the review-panel fixes, Tonbo RHP, 554 pages)
 
-| | Code reader | LLM only (`qwen3.5:4b`, on-prem) | Code + LLM |
+| | Code reader (default) | LLM only (`qwen3.5:4b`, on-prem) | Code + LLM |
 |---|---|---|---|
-| Critical field accuracy | 100% (56/56) | 98.21% (55/56) | 100% |
-| All-field accuracy | 100% (91/91) | 90.11% | 100% |
-| Evidence valid, strict | 100% | 32.97% | 100% |
+| Critical field accuracy | 100% (56/56) | 96.43% (54/56) | 98.21% (55/56; 1 disagreement left to the reviewer) |
+| All-field accuracy | 100% (91/91) | 89.01% | 98.9% |
+| Evidence valid, strict | 100% | 29.67% | 98.9% |
 | Page agrees with gold | 100% | 85.71% | 100% |
-| Verified without human touch | 100% | 32.97% | 95.6% |
+| Verified without human touch | 100% | 29.67% | 94.51% |
 | Formula accuracy | 100% (13/13) | 100% (10/10 computable) | 100% |
 | End-to-end metric accuracy | 100% | 76.92% | 100% |
-| Tie-outs | 14 pass | 10 pass, 4 skipped | 14 pass |
+| Tie-outs | 14 pass | 11 pass, 3 skipped | 14 pass |
 | Note sections populated | 100% | 100% | 100% |
-| Time to first draft | 2.1 s | 2.1 s + 197.5 s model | 2.1 s + 197.5 s model |
-| Open exceptions for the reviewer | 9 | 78 | 13 |
+| Time to first draft | 2.3 s | + 139.5 s model (6 calls) | 2.2 s + 139.5 s model |
+| Open exceptions for the reviewer | 9 | 81 | 15 |
 
-The LLM-only misses were nulls (post-offer shares, long-term borrowings shown as "–", and peer P/Es it was not asked for). None
-were wrong values. The extra exceptions in consensus mode are exactly the fields the model could not confirm.
+The LLM-only misses were mostly nulls (post-offer shares, long-term borrowings shown as "–", and peer P/Es it was not asked for); one was
+the credit-rating wording. In consensus mode that disagreement is not resolved by the machine: the field is left for the reviewer, which
+is why consensus scores 98.2% rather than 100%. The model's answers are recorded in `data/cases/tonbo/llm_replay/`, and replaying them
+reproduces these numbers exactly (`--provider replay`).
 
 ## Findings worth knowing
 

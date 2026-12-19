@@ -6,7 +6,7 @@
 #   llm     : AI reader (Gemini, or an on-prem OpenAI-compatible model). Optional second opinion.
 # A field marked `per_period: true` is expanded for every period the case declares
 # (case.yaml -> periods), e.g. revenue_{p} -> revenue_FY26, revenue_FY25 ...
-version: fields-2026.12.1
+version: fields-2026.12.2
 
 groups:
   offer:      {name: "Issuer and offer structure", route: ["THE OFFER", "CAPITAL STRUCTURE", "BID/OFFER", "Offer for Sale", "BOOK RUNNING LEAD MANAGERS"]}
@@ -145,6 +145,7 @@ fields:
     label: Book running lead managers
     group: offer
     unit: text
+    list: true            # compared as a set of names, in any order
     critical: true
     pattern:
       - {type: regex_all, pages: [1, 2, 3], section: ['NAME AND LOGO OF THE BOOK RUNNING LEAD MANAGERS', 'REGISTRAR TO THE OFFER'], regex: '(?m)^\s*([A-Z][A-Za-z&.'' ]+?\bLimited)\s*$', join: "; "}
@@ -163,6 +164,7 @@ fields:
     label: Promoters
     group: offer
     unit: text
+    list: true            # compared as a set of names, in any order
     critical: false
     pattern:
       - {type: regex, pages: [1, 2], regex: 'OUR\s+PROMOTERS?:\s*([A-Z][A-Z ,.’''-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER', transform: names}

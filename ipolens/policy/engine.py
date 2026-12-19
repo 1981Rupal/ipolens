@@ -17,19 +17,26 @@ from ..core.config import Registry
 from ..core.numbers import fmt_indian, to_decimal
 
 OPS = {">=": lambda a, b: a >= b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, "<": lambda a, b: a < b}
-RATING_RX = re.compile(r"(?<![A-Z])(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|C|D)(?![A-Z+-])(?:\s*/\s*|\s*\(\s*|\s+)?(STABLE|POSITIVE|NEGATIVE|DEVELOPING|WATCH)?")
+# A long-term grade stands alone as a token: "A1+" / "A4" (short-term scales) never read as grade A.
+RATING_RX = re.compile(r"(?<![A-Z0-9])(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|C|D)(?![A-Z0-9+-])"
+                       r"(?:\s*[/;,]\s*|\s*\(\s*|\s+)?(STABLE|POSITIVE|NEGATIVE|DEVELOPING|WATCH)?")
+AGENCY_RX = re.compile(r"(CRISIL|ICRA|CARE|IND|INDIA RATINGS|BWR|BRICKWORK|ACUITE|INFOMERICS|FITCH|MOODY'?S|S&P|\])\W{0,3}$")
 
 
 def parse_rating(txt: str | None, scale: list[str]) -> dict | None:
-    """'BBB+/Stable (Crisil), A2 short term' -> grade BBB+, outlook STABLE. Short-term scales (A1..A4)
-    are ignored because only long-term grades are on the scale."""
+    """'BBB+/Stable (Crisil), A2 short term' -> grade BBB+, outlook STABLE. Short-term grades (A1+..A4)
+    are not on the long-term scale and are skipped. A bare single-letter grade (A, B, C, D) counts only
+    with an outlook or right after an agency name, so prose such as 'Not rated. A company...' is not a rating."""
     if not txt:
         return None
     up = str(txt).upper().replace("−", "-").replace("–", "-")
     for m in RATING_RX.finditer(up):
         g = m.group(1)
-        if g in scale:
-            return {"grade": g, "idx": scale.index(g), "outlook": m.group(2) or ""}
+        if g not in scale:
+            continue
+        if len(g) == 1 and not m.group(2) and not AGENCY_RX.search(up[:m.start()]):
+            continue
+        return {"grade": g, "idx": scale.index(g), "outlook": m.group(2) or ""}
     return None
 
 
@@ -244,6 +251,7 @@ def conclusion_gate(exceptions: list[dict], policy: dict) -> dict:
     breaches = [r["id"] for r in policy["rules"] if r["status"] == "fail"] + [l["id"] for l in policy["limits"] if l["status"] == "fail"]
     state = "withheld" if reasons else ("ready_with_breaches" if breaches else "ready_for_recommendation")
     return {"state": state, "reasons": reasons, "breaches": breaches,
+            "draft_policy": policy.get("status") != "approved",     # an approval is then "under a draft policy"
             "text": {"withheld": "Conclusion withheld: " + "; ".join(reasons) + ".",
                      "ready_with_breaches": "All inputs resolved. Policy breach(es) recorded: " + ", ".join(breaches) + ". The approver must address them in the recommendation.",
                      "ready_for_recommendation": "All inputs resolved and all checks clear. Ready for the approver's recommendation."}[state]}

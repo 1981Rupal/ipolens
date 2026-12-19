@@ -1,12 +1,20 @@
 # Role-based access control. In production, identities come from the bank's IdP (OIDC / AD);
 # the demo users below exist only when IPOLENS_ENV != production.
-version: security-2026.12.1
+#
+# Segregation of duties (three tiers):
+#   maker    analyst   runs the extraction, resolves data exceptions, supplies bank inputs
+#   checker  reviewer  records policy judgements, acknowledges breaches, challenges fields, approves note sections
+#   approver approver  acknowledges breaches, writes the recommendation and gives final approval
+# A person who ran the extraction or resolved a data exception in a cycle cannot approve its sections,
+# and anyone who prepared or reviewed a cycle cannot give its final approval (maker-checker).
+version: security-2026.12.2
 roles:
-  analyst:   {clearance: confidential, permissions: [case.read, case.create, case.run, exception.resolve, comment.write, section.approve, export.download]}
-  reviewer:  {clearance: confidential, permissions: [case.read, case.run, exception.resolve, comment.write, section.approve, export.download]}
-  approver:  {clearance: restricted,   permissions: [case.read, comment.write, case.approve, recommendation.write, export.download, input.restricted]}
+  analyst:   {clearance: confidential, permissions: [case.read, case.create, case.run, exception.resolve, input.edit, comment.write, export.download]}
+  reviewer:  {clearance: confidential, permissions: [case.read, case.run, exception.resolve, judgement.record, breach.acknowledge, field.challenge, comment.write, section.approve, export.download]}
+  approver:  {clearance: restricted,   permissions: [case.read, comment.write, case.approve, recommendation.write, breach.acknowledge, export.download, input.restricted]}
   auditor:   {clearance: restricted,   permissions: [case.read, audit.read, audit.verify, export.download]}
   admin:     {clearance: internal,     permissions: [case.read, config.read, audit.verify]}
+  viewer:    {clearance: internal,     permissions: [case.read, export.download]}
 
 # Maker-checker: the person who prepares or resolves cannot give final approval for the same version.
 maker_checker: true
@@ -16,3 +24,4 @@ demo_users:
   - {username: reviewer, name: "Rohan (DCM reviewer)",     role: reviewer, password: "demo-reviewer"}
   - {username: approver, name: "Meera (Head, Treasury)",   role: approver, password: "demo-approver"}
   - {username: auditor,  name: "Internal audit",           role: auditor,  password: "demo-auditor"}
+  - {username: observer, name: "Credit risk observer",     role: viewer,   password: "demo-observer"}

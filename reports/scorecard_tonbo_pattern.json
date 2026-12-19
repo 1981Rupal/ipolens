@@ -3,13 +3,13 @@
  "issuer": "Tonbo Imaging India Limited",
  "reader": "pattern",
  "model": null,
- "at": "2026-12-12T15:40:02+00:00",
+ "at": "2026-12-19T18:09:03+00:00",
  "config": {
-  "fields": "fields-2026.12.1",
+  "fields": "fields-2026.12.2",
   "metrics": "metrics-2026.12.1",
-  "checks": "checks-2026.12.1",
+  "checks": "checks-2026.12.2",
   "policy": "AU-IP-DEMO-2026.1",
-  "sources": "sources-2026.12.1",
+  "sources": "sources-2026.12.2",
   "icnote": "icnote-2026.12.1"
  },
  "document_sha256": "85e1fde8bb467bb48ef2ef63f771bee0992ab0f916e91a63c911a036ec6533bf",
@@ -43,20 +43,30 @@
  },
  "note_sections_populated_pct": 100.0,
  "policy": {
-  "pass": 4,
-  "pending": 1,
   "manual_review": 1,
-  "monitor": 1
+  "monitor": 1,
+  "pass": 4,
+  "pending": 1
  },
  "open_exceptions": 9,
- "time_to_first_draft_s": 2.05,
+ "time_to_first_draft_s": 2.23,
+ "time_end_to_end_s": 2.34,
+ "ingest_s": 0.11,
  "timings_ms": {
-  "route_index_ms": 111,
-  "pattern_reader_ms": 48,
-  "outline_reader_ms": 1864,
-  "extract_total_ms": 2024,
-  "compute_ms": 15,
-  "calc_ms": 13
+  "route_index_ms": 119,
+  "pattern_reader_ms": 50,
+  "outline_reader_ms": 2030,
+  "extract_total_ms": 2200,
+  "compute_ms": 24,
+  "calc_ms": 22
+ },
+ "llm_status": {
+  "state": "off",
+  "detail": "",
+  "narrative": {
+   "state": "off",
+   "detail": ""
+  }
  },
  "llm_calls": [],
  "gates": {

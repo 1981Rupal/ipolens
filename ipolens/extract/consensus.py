@@ -26,7 +26,7 @@ def gold_reader(reg: Registry, doc=None) -> dict[str, dict]:
             v = jsonable(to_decimal(v))
         out[g["key"]] = {"key": g["key"], "label": fdef.get("label", g.get("label", g["key"])), "group": g.get("group", fdef.get("group", "other")),
                          "unit": g.get("unit"), "period": g.get("period", "-") or "-", "critical": bool(g.get("critical")),
-                         "value": v, "pdf_page": g.get("pdf_page"),
+                         "value": v, "pdf_page": g.get("pdf_page"), "list": fdef.get("list"),
                          "rhp_page": (doc.printed(g.get("pdf_page")) if doc else (str(g["rhp_page"]) if g.get("rhp_page") else None)),
                          "excerpt": g.get("excerpt", ""), "doc_id": "rhp", "source": "RHP", "tier": 1, "reader": "gold",
                          "method": "Verified dataset (hand-labelled from the RHP)", "notes": [], "mentions": [],
@@ -44,6 +44,9 @@ def merge(readers: dict[str, dict[str, dict]]) -> dict[str, dict]:
     order = ["gold", "pattern", "llm"]
     for k in keys:
         recs = [(name, readers[name][k]) for name in order if name in readers and k in readers[name]]
+        if len(recs) > 1:
+            # a reader whose call failed (degraded LLM run) was not really asked: no "single reader" demotion
+            recs = [(n, r) for n, r in recs if not r.get("llm_failed")] or recs
         with_val = [(n, r) for n, r in recs if r.get("value") is not None]
         base = dict(recs[0][1])
         base["readers"] = {n: r.get("value") for n, r in recs}
@@ -59,7 +62,7 @@ def merge(readers: dict[str, dict[str, dict]]) -> dict[str, dict]:
             chosen = dict(first)
             # "single" = another reader was asked and found nothing; a field only one reader covers is not a disagreement
             chosen["agreement"] = "human" if first_name == "gold" else ("single" if len(recs) > 1 else "single_reader_mode")
-        elif all(values_equal(first["value"], r["value"], unit) for _, r in with_val[1:]):
+        elif all(values_equal(first["value"], r["value"], unit, first.get("list")) for _, r in with_val[1:]):
             chosen = dict(first)       # code-located evidence is preferred when readers agree
             chosen["agreement"] = "agree"
             chosen["method"] = " + ".join(r["method"] for _, r in with_val)

@@ -1,7 +1,7 @@
 # Source hierarchy (AUreka UC2 problem statement, Task 3), highest first.
 # When two sources disagree beyond tolerance the field is locked and a person decides.
 # The hierarchy is shown to the reviewer as guidance; it is never applied silently.
-version: sources-2026.12.1
+version: sources-2026.12.2
 hierarchy:
   - {tier: 1, id: rhp,        name: "Red Herring Prospectus (RHP)"}
   - {tier: 2, id: exchange,   name: "Official exchange, issuer or lead-manager filing"}
@@ -34,7 +34,21 @@ snapshot_catalogue:
   price_band_low:          {label: "Price band (floor)", unit: INR, kind: price_band, required: true}
   price_band_high:         {label: "Price band (cap)", unit: INR, kind: price_band, required: true}
   lot_size:                {label: "Bid lot", unit: shares, kind: issue_metadata, required: true}
-  employee_discount:       {label: "Employee discount", unit: INR, kind: issue_metadata, required: false}
-  anchor_shares:           {label: "Anchor shares allotted", unit: shares, kind: anchor, required: false}
-  anchor_amount_cr:        {label: "Anchor book", unit: INR Cr, kind: anchor, required: false}
+  employee_discount:       {label: "Employee discount", unit: INR, kind: issue_metadata, required: true}
+  anchor_shares:           {label: "Anchor shares allotted", unit: shares, kind: anchor, required: true}
+  anchor_amount_cr:        {label: "Anchor book", unit: INR Cr, kind: anchor, required: true}
   issue_size_cr_published: {label: "Issue size (as published)", unit: INR Cr, kind: issue_metadata, required: false}
+
+# Bank-internal inputs (not in any public document). They come from the proposal and the Capital
+# Market Exposure (CME) summary, are entered by a person with `input.edit` and a reason, and are
+# `confidential`: users below that clearance see them, and everything derived from them, masked.
+# Anything computed from these inputs or from policy parameters (pol_*) is never sent to a model.
+input_catalogue:
+  proposed_bid_cr:            {label: "Proposed bid amount", unit: INR Cr, kind: input, confidentiality: confidential, min: 0.01}
+  existing_group_exposure_cr: {label: "Existing industry/group exposure", unit: INR Cr, kind: input, confidentiality: confidential}
+  issuer_limit_cr:            {label: "Single-issuer equity exposure limit", unit: INR Cr, kind: input, confidentiality: confidential}
+  issuer_exposure_cr:         {label: "Existing exposure to the issuer", unit: INR Cr, kind: input, confidentiality: confidential}
+  annual_ipo_limit_cr:        {label: "Annual IPO investment limit (current FY)", unit: INR Cr, kind: input, confidentiality: confidential}
+  annual_ipo_used_cr:         {label: "Annual IPO limit used so far", unit: INR Cr, kind: input, confidentiality: confidential}
+  cme_limit_cr:               {label: "Overall capital market exposure limit", unit: INR Cr, kind: input, confidentiality: confidential}
+  cme_used_cr:                {label: "Capital market exposure used", unit: INR Cr, kind: input, confidentiality: confidential}

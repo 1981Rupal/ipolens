@@ -27,7 +27,7 @@ All settings are environment variables (see `.env.example`). Secrets come from t
 
 ## Sizing the on-prem model
 
-Measured on a laptop: `qwen3.5:4b` read 86 fields in 6 calls, with about 198 s of model time and no GPU tuning. For a desk
+Measured on a laptop: `qwen3.5:4b` read 86 fields in 6 calls, with about 140 s of model time and no GPU tuning. For a desk
 appraising a few IPOs a week, a single mid-range GPU running vLLM with a 7–14B instruction model is ample. Because the
 deterministic reader produces the first draft in about 2 s, the model is the second reader and never the critical path.
 Re-runs are served from the prompt cache.

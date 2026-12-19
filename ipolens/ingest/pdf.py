@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import time
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -25,6 +26,12 @@ CACHE_DIR = Path(os.environ.get("IPOLENS_CACHE_DIR", ROOT / "var" / "cache"))
 MAX_PDF_BYTES = int(os.environ.get("IPOLENS_MAX_PDF_MB", "60")) * 1024 * 1024
 MAX_PAGES = int(os.environ.get("IPOLENS_MAX_PAGES", "2000"))
 LOW_TEXT_CHARS = 40
+# OCR is the expensive path (Tesseract at full-page resolution). Bound it so one scanned upload cannot
+# occupy a worker for hours: at most OCR_MAX_PAGES pages, at most OCR_BUDGET_S seconds, dpi clamped.
+# Pages beyond the cap are reported as needing OCR (an exception the reviewer sees), never skipped silently.
+OCR_MAX_PAGES = max(0, int(os.environ.get("IPOLENS_OCR_MAX_PAGES", "60")))
+OCR_DPI = min(300, max(100, int(os.environ.get("IPOLENS_OCR_DPI", "300"))))
+OCR_BUDGET_S = float(os.environ.get("IPOLENS_OCR_BUDGET_S", "300"))
 
 
 class IngestError(Exception):
@@ -58,6 +65,7 @@ class DocumentRecord:
     ocr_pages: list[int] = field(default_factory=list)
     needs_ocr_unavailable: list[int] = field(default_factory=list)
     label_mismatch_pages: list[int] = field(default_factory=list)
+    ocr_capped_pages: list[int] = field(default_factory=list)
 
 
 def ocr_available() -> str | None:
@@ -124,11 +132,13 @@ def ingest_pdf(path: Path, *, doc_id: str, doc_type: str = "RHP", tier: int = 1,
     pages: list[PageText]
     ocr_pages: list[int] = []
     no_ocr: list[int] = []
+    capped: list[int] = []
     if use_cache and cache.exists():
         raw = json.loads(cache.read_text(encoding="utf-8"))
         pages = [PageText(**p) for p in raw["pages"]]
         ocr_pages = raw.get("ocr_pages", [])
         no_ocr = raw.get("needs_ocr_unavailable", [])
+        capped = raw.get("ocr_capped_pages", [])
     else:
         try:
             doc = pymupdf.open(stream=b, filetype="pdf")
@@ -139,13 +149,20 @@ def ingest_pdf(path: Path, *, doc_id: str, doc_type: str = "RHP", tier: int = 1,
         if doc.page_count > MAX_PAGES:
             raise IngestError(f"PDF has {doc.page_count} pages; limit is {MAX_PAGES}")
         pages = []
+        ocr_started = None
         for i, pg in enumerate(doc):
             t = pg.get_text("text", sort=False)
             src = "text-layer"
             if len(re.sub(r"\s", "", t)) < LOW_TEXT_CHARS:
-                if engine:
+                over_budget = ocr_started is not None and time.monotonic() - ocr_started > OCR_BUDGET_S
+                if engine and (len(ocr_pages) >= OCR_MAX_PAGES or over_budget):
+                    capped.append(i + 1)
+                    no_ocr.append(i + 1)
+                    src = "none"
+                elif engine:
+                    ocr_started = ocr_started or time.monotonic()
                     try:
-                        tp = pg.get_textpage_ocr(language="eng", dpi=300, full=True)
+                        tp = pg.get_textpage_ocr(language="eng", dpi=OCR_DPI, full=True)
                         t = pg.get_text("text", textpage=tp)
                         src = "ocr"
                         ocr_pages.append(i + 1)
@@ -186,12 +203,13 @@ def ingest_pdf(path: Path, *, doc_id: str, doc_type: str = "RHP", tier: int = 1,
     if use_cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"pages": [asdict(p) for p in pages], "ocr_pages": ocr_pages,
-                                     "needs_ocr_unavailable": no_ocr}, ensure_ascii=False), encoding="utf-8")
+                                     "needs_ocr_unavailable": no_ocr, "ocr_capped_pages": capped}, ensure_ascii=False), encoding="utf-8")
 
     rec = DocumentRecord(
         doc_id=doc_id, file_name=path.name, doc_type=doc_type, tier=tier,
         version_date=str(version_date) if version_date else None, source_owner=source_owner,
         confidentiality=confidentiality, sha256=digest, size_bytes=len(b), page_count=len(pages),
         page_offset=offset, ingested_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        ocr_engine=engine, ocr_pages=ocr_pages, needs_ocr_unavailable=no_ocr, label_mismatch_pages=mismatch)
+        ocr_engine=engine, ocr_pages=ocr_pages, needs_ocr_unavailable=no_ocr, label_mismatch_pages=mismatch,
+        ocr_capped_pages=capped)
     return DocumentIndex(rec, pages, path)

@@ -52,7 +52,20 @@
   const pill = (status, label) => badge(PILL[status] || "mute", label || status);
   const words = k => { const t = k.replace(/_/g, " ").replace(/\b(ipo|cme)\b/g, m => m.toUpperCase()); return t[0].toUpperCase() + t.slice(1); };
   const field = (label, control) => `<label class="fld"><span>${esc(label)}</span>${control}</label>`;
-  const can = p => S.user && S.user.permissions.includes(p);
+  const can = p => !!(S.user && (S.user.permissions || []).includes(p));
+  const llm = () => (S.health && S.health.llm) || {};     // health fields may be absent (older API, or moved behind login)
+  // Who can act on what. The API enforces it; the page only hides controls a role cannot use.
+  const ROLE_OF = { "exception.resolve": "analyst or reviewer", "judgement.record": "reviewer", "breach.acknowledge": "reviewer or approver", "field.challenge": "reviewer",
+    "input.edit": "analyst", "section.approve": "reviewer", "case.approve": "approver" };
+  const needs = x => x.requires || "exception.resolve";
+  const mine = x => x.state === "open" && can(needs(x));
+  const commentsFor = t => ((S.data && S.data.comments) || []).filter(c => c.target === t);
+  const OUTCOME = { subscribe: "Subscribe", subscribe_conditions: "Subscribe with conditions", do_not_subscribe: "Do not subscribe", defer: "Defer" };
+  function fmtDur(ms) {
+    if (ms == null || !isFinite(ms)) return "—";
+    const s = Math.max(0, Math.round(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+    return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min ${r} s` : `${r} s`;
+  }
 
   // ------------------------------------------------------------------ auth
   function logout() { S.token = null; S.user = null; sessionStorage.clear(); location.hash = "#/login"; renderUser(); route(); }
@@ -62,7 +75,9 @@
   }
   async function viewLogin() {
     const d = await api("/api/auth/demo-users");
-    const roleText = { analyst: "Runs the appraisal, resolves data exceptions, prepares sections.", reviewer: "Makes judgement calls, approves note sections.", approver: "Writes the recommendation and gives final approval (maker-checker).", auditor: "Reads the audit trail and verifies the hash chain." };
+    const roleText = { analyst: "Runs the appraisal, resolves data exceptions, sets the bank position. Cannot approve sections.", reviewer: "Makes judgement calls, challenges values, approves note sections.",
+      approver: "Writes the recommendation and gives final approval (maker-checker).", auditor: "Reads the audit trail and verifies the hash chain.",
+      viewer: "Read-only, internal clearance: bank-internal inputs and limits are masked.", observer: "Read-only, internal clearance: bank-internal inputs and limits are masked." };
     $("#app").innerHTML = `<div class="login"><div class="hero"><div class="small">AUreka · Use case 2 · IPO note and investment working automation</div>
       <h1>From a 554-page RHP to a reviewed IC note, <span class="hl">with every number traced to its page.</span></h1>
       <div class="steps"><span class="step ai">AI reads & writes</span><span class="step code">Code computes & checks</span><span class="step hu">Humans decide</span></div></div>
@@ -76,10 +91,13 @@
 
   // ------------------------------------------------------------------ cases
   async function viewCases() {
-    const [cases, health] = await Promise.all([api("/api/cases"), api("/api/health")]);
+    const [cases, health, me] = await Promise.all([api("/api/cases"), api("/api/health"), api("/api/me").catch(() => null)]);
     S.health = health;
+    if (me && me.permissions) { S.user = Object.assign({}, S.user, me); sessionStorage.setItem("ipolens_user", JSON.stringify(S.user)); renderUser(); }  // permissions may change between releases
+    const L = llm();
+    const llmText = L.configured ? esc(L.name) + " (" + esc(L.locality) + ")" : L.replay_available ? "recorded on-prem run available for replay" : "off (deterministic reader only)";
     $("#app").innerHTML = `<div class="hero"><div class="small">Treasury · DCM Investments · IPO appraisal</div><h1>Appraisals</h1>
-      <div class="small">Database: ${esc(health.db)} · OCR: ${esc(health.ocr || "not installed")} · LLM: ${health.llm.configured ? esc(health.llm.name) + " (" + esc(health.llm.locality) + ")" : "off (deterministic reader only)"}</div></div>
+      <div class="small">${health.db ? "Database: " + esc(health.db) + " · " : ""}${"ocr" in health ? "OCR: " + esc(health.ocr || "not installed") + " · " : ""}LLM: ${llmText}</div></div>
       <div class="grid g3">${cases.map(c => {
         const s = c.summary || {};
         return `<div class="card casecard"><div class="row" style="justify-content:space-between"><a class="cardlink" href="#/case/${encodeURIComponent(c.case_id)}">${esc(c.issuer)}</a>${pill(s.case_state || "pending", s.case_state || "not run")}</div>
@@ -113,23 +131,31 @@
     const D = S.data, s = D.snapshot, doc = D.document;
     const latest = D.versions.length ? D.versions[D.versions.length - 1].version : null;
     const viewingOld = s && latest && s.version !== latest;
-    const modes = [["pattern", "Deterministic reader (code only)"], ["pattern+llm", "Code + LLM, two readers (consensus)"], ["gold", "Verified gold dataset (demo)"]];
+    const L = llm();
+    const modes = [["pattern", "Deterministic reader (code only)"]];
+    if (L.configured) modes.push(["pattern+llm", `Code + LLM, two readers (live: ${L.name || "configured model"})`]);
+    const replayHere = !!L.replay_available && (!Array.isArray(L.replay_cases) || L.replay_cases.includes(D.case_id));
+    if (replayHere) modes.push(["pattern+llm|replay", "Code + LLM (recorded on-prem run)"]);
+    modes.push(["gold", "Verified gold dataset (demo)"]);
+    const llmNote = L.configured ? esc(L.name) + " · " + esc(L.locality) : replayHere ? "live model not configured · recorded on-prem run available" : "not configured";
     const sum = s ? s.summary : null;
     $("#app").innerHTML = `
       <div class="row" style="justify-content:space-between;align-items:flex-end">
         <div><a href="#/cases" class="small">← Appraisals</a><h1>${esc(D.config.issuer)}</h1>
           <div class="small muted">${esc(D.config.board.toUpperCase())} · ${esc(doc.file_name)} · ${doc.pages} pages · sha256 <span class="mono">${esc(doc.sha256.slice(0, 16))}…</span> · page offset ${doc.page_offset} · periods ${D.config.periods.map(p => esc(p.id)).join(", ")} · policy ${esc(D.config.versions.policy)}</div></div>
-        <div class="row">${s ? pill(sum.case_state, { in_review: "in review", ready: "ready for recommendation", approved: "approved" }[sum.case_state]) : ""}
+        <div class="row">${s && s.gate && s.gate.draft_policy ? `<span class="pill warn" title="The Investment Policy version in use is not approved">draft policy</span>` : ""}${s ? pill(sum.case_state, { in_review: "in review", ready: "ready for recommendation", approved: "approved" }[sum.case_state]) : ""}
           <select id="ver" aria-label="Appraisal version">${D.versions.map(v => `<option value="${v.version}" ${s && v.version === s.version ? "selected" : ""}>v${v.version} · ${esc(v.trigger || "").slice(0, 40)}</option>`).join("")}</select></div>
       </div>
       ${viewingOld ? `<div class="card" style="margin-top:10px;background:var(--warnbg)">Viewing historical version v${s.version} (read-only). <a href="#" id="golatest">Go to latest (v${latest})</a></div>` : ""}
+      ${s ? banners(s) : ""}
+      ${s && s.approval && s.approval.valid ? decisionBox(s) : ""}
       <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between">
         <div class="row"><b>Run appraisal</b><select id="mode" aria-label="Reader mode">${modes.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select>
         <button class="btn" id="run" ${can("case.run") ? "" : "disabled title='your role cannot run'"}>Run</button>
-        <span class="small muted">LLM: ${S.health.llm.configured ? esc(S.health.llm.name) + " · " + esc(S.health.llm.locality) : "not configured"}</span></div>
+        <span class="small muted">LLM: ${llmNote}</span></div>
         <div class="steps"><span class="step code">M1 ingest</span><span class="step ai">M2 read (code + AI)</span><span class="step code">M3 validate</span><span class="step code">M4 calculate</span><span class="step code">M5 policy</span><span class="step ai">M6 draft</span><span class="step hu">M7 review</span></div></div>
         <div id="job" class="small"></div></div>
-      ${s ? kpis(s) + tabs(s) + `<div id="pane" role="tabpanel" tabindex="0" aria-labelledby="tab-${S.tab}"></div>` : `<div class="card" style="margin-top:14px">No version yet. Choose a reader and press <b>Run</b>. The deterministic reader takes about 3 seconds.</div>`}`;
+      ${s ? kpis(s) + tabs(s) + `<div id="pane" role="tabpanel" tabindex="0" aria-labelledby="tab-${S.tab}"></div>` : `<div class="card" style="margin-top:14px">No version yet. Choose a reader and press <b>Run</b>. The deterministic reader takes seconds.</div>`}`;
     $("#ver") && ($("#ver").onchange = guard(async e => { S.version = Number(e.target.value); await viewCase(S.caseId); }));
     $("#golatest") && ($("#golatest").onclick = guard(async e => { e.preventDefault(); S.version = null; await viewCase(S.caseId); }));
     $("#run").onclick = guard(runCase);
@@ -167,9 +193,31 @@
     const T = [["exceptions", `Exceptions <span class="count">${open}<span class="sr"> open</span></span>`], ["fields", "Extracted fields"], ["calcs", "Calculations"], ["policy", "Policy & limits"], ["note", "IC note"], ["outputs", "Outputs"], ["audit", "Audit & versions"], ["pipeline", "Pipeline"]];
     return `<div class="tabs" role="tablist" aria-label="Appraisal sections">${T.map(([k, l]) => `<button class="tab ${S.tab === k ? "on" : ""}" role="tab" id="tab-${k}" aria-controls="pane" aria-selected="${S.tab === k}" tabindex="${S.tab === k ? 0 : -1}" data-tab="${k}">${l}</button>`).join("")}</div>`;
   }
+  function banners(s) {
+    const out = [], ls = s.llm_status;
+    if (ls && ls.state === "degraded") out.push(`<div class="card banner warnbox" role="status"><b>LLM reader degraded.</b> ${esc(ls.detail || "Some LLM calls failed.")} Fields from the failed groups were handled by the code reader alone; they are not cross-checked by a second reader.</div>`);
+    if (s.masked) out.push(`<div class="card banner" role="status"><b>Masked view.</b> Bank-internal inputs, limits and values derived from them are shown as ■■■ for your clearance (${esc((S.user && S.user.clearance) || "")}).</div>`);
+    return out.join("");
+  }
+  function decisionBox(s) {
+    const a = s.approval || {}, v = a.value || {}, d = (s.note && s.note.decision) || {};
+    const pick = k => d[k] != null && d[k] !== "" ? d[k] : v[k];
+    const tally = d.policy_tally || (s.summary && s.summary.policy) || {};
+    const tallyText = typeof tally === "string" ? tally : Object.entries(tally).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(" · ");
+    const amt = pick("amount"), dev = pick("deviation_ref"), cond = pick("conditions");
+    return `<section class="card decision" aria-labelledby="dec-h" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2 id="dec-h" style="margin:0">Decision · approved</h2>
+      <div class="row">${s.gate && s.gate.draft_policy ? `<span class="pill warn">approved under draft policy</span>` : ""}${s.gate && s.gate.state === "ready_with_breaches" ? `<span class="pill warn">approved with policy deviation</span>` : ""}</div></div>
+      <div class="kv" style="margin-top:8px"><div>Outcome</div><div><b>${esc(OUTCOME[pick("outcome")] || pick("outcome") || "—")}</b></div>
+      <div>Amount</div><div>${amt != null && amt !== "" ? esc(isNaN(Number(amt)) ? amt : "₹" + inr(amt) + " Cr") : "—"}</div>
+      ${cond ? `<div>Conditions</div><div>${esc(cond)}</div>` : ""}${dev ? `<div>Deviation reference</div><div class="mono">${esc(dev)}</div>` : ""}
+      <div>Approved by</div><div>${esc(pick("approver") || a.actor || "")} · ${esc(pick("at") || a.at || "")}</div>
+      <div>Policy checks</div><div>${esc(tallyText || "—")}</div>
+      <div>Recommendation</div><div>“${esc(pick("recommendation") || "")}”</div></div>
+      <div class="small muted" style="margin-top:6px">Written by the approver; the system never recommends. Bound to note fingerprint <span class="mono">${esc(a.note_fingerprint || s.note_fingerprint || "")}</span> on v${s.version}.</div></section>`;
+  }
   async function runCase() {
-    const mode = $("#mode").value;
-    const r = await api(`/api/cases/${S.caseId}/runs`, { method: "POST", body: JSON.stringify({ mode }) });
+    const [mode, provider] = $("#mode").value.split("|");
+    const r = await api(`/api/cases/${S.caseId}/runs`, { method: "POST", body: JSON.stringify(provider ? { mode, provider } : { mode }) });
     const box = $("#job");
     clearInterval(S.poll);
     S.poll = setInterval(guard(async () => {
@@ -197,16 +245,67 @@
     $$(".src", root).forEach(a => a.onclick = guard(async e => { e.preventDefault(); await showSource(a.dataset.key, a.dataset.page, a); }));
   }
 
-  function paneExceptions(p, s) {
-    const list = s.exceptions;
-    if (!list.length) { p.innerHTML = `<p class="muted">No exceptions.</p>`; return; }
-    const readOnly = !isLatest();
-    p.innerHTML = `<p class="small muted">Sorted by state and severity. High-severity items block the conclusion. Every decision needs a reason and is written to the hash-chained audit trail; the original extraction is never overwritten.</p>` +
-      list.map(x => `<div class="exc ${x.state} ${x.severity}" id="x-${esc(x.id)}" role="group" aria-labelledby="t-${esc(x.id)}"><div class="exh">${pill(x.state)} ${pill(x.severity)} <span class="pill mute">${esc(x.type.replace(/_/g, " "))}</span> <b id="t-${esc(x.id)}">${esc(x.title)}</b> <span class="small muted mono">${esc(x.id)}</span>
+  // ---- comments (fields, sections, exceptions); comments never create a version
+  function threadBody(target, label) {
+    const list = commentsFor(target), id = "cm-" + target.replace(/[^\w-]/g, "_");
+    return `${list.map(c => `<div class="cmt"><b>${esc(c.actor)}</b> <span class="small muted">${esc(c.role)} · ${esc(c.at)}</span><div>${esc(c.text)}</div></div>`).join("") || `<div class="small muted">No comments yet.</div>`}
+      ${can("comment.write") && isLatest() ? `<div class="cform">${field("Comment on " + label, `<textarea id="${id}"></textarea>`)}<div class="row"><button class="btn sm ghost" data-cpost="${esc(target)}" data-cid="${id}">Post comment<span class="sr"> on ${esc(label)}</span></button></div></div>` : ""}`;
+  }
+  function thread(target, label) {
+    const n = commentsFor(target).length;
+    return `<details class="cmts" data-target="${esc(target)}" ${S.openThread === target ? "open" : ""}><summary>Comments (${n})<span class="sr"> on ${esc(label)}</span></summary>${threadBody(target, label)}</details>`;
+  }
+  function bindComments(root) {
+    $$("[data-cpost]", root).forEach(b => b.onclick = guard(async () => {
+      const t = document.getElementById(b.dataset.cid), text = (t.value || "").trim();
+      if (!text) throw new Error("Write a comment first");
+      await api(`/api/cases/${S.caseId}/comments`, { method: "POST", body: JSON.stringify({ target: b.dataset.cpost, text }) });
+      toast("Comment posted (logged in the audit trail)");
+      S.openThread = b.dataset.cpost; await viewCase(S.caseId);
+      const sum = document.querySelector(`details[data-target="${CSS.escape(b.dataset.cpost)}"] summary`) || document.querySelector(`[data-frow="${CSS.escape(b.dataset.cpost.replace(/^field:/, ""))}"][data-kind=comments]`);
+      if (sum) sum.focus(); else keepPlace();
+      S.openThread = null;
+    }));
+  }
+
+  function excCard(x, s, readOnly) {
+    const res = x.resolution;
+    const act = x.state === "open" && !readOnly
+      ? (can(needs(x)) ? form(x, s) : `<div class="waiting small">Waiting on the ${esc(ROLE_OF[needs(x)] || "role holding " + needs(x))}. Your role cannot act on this item.</div>`)
+      : res ? `<div class="small" style="color:var(--ok)">Resolved by <b>${esc(res.actor)}</b> (${esc(res.role)}) at ${esc(res.at)} · ${esc(res.action)}${res.value != null ? " → " + esc(typeof res.value === "object" ? JSON.stringify(res.value) : res.value) : ""} · “${esc(res.reason)}”</div>` : "";
+    return `<div class="exc ${x.state} ${x.severity}" id="x-${esc(x.id)}" role="group" aria-labelledby="t-${esc(x.id)}"><div class="exh">${pill(x.state)} ${pill(x.severity)} <span class="pill mute">${esc(x.type.replace(/_/g, " "))}</span> <b id="t-${esc(x.id)}">${esc(x.title)}</b> <span class="small muted mono">${esc(x.id)}</span>
         ${x.field && s.fields[x.field] && s.fields[x.field].pdf_page ? " · " + fieldCite(s.fields[x.field]) : ""}</div>
-        <div class="exd">${esc(x.detail)}</div>
-        ${x.state === "open" && !readOnly ? form(x, s) : x.resolution ? `<div class="small" style="color:var(--ok)">Resolved by <b>${esc(x.resolution.actor)}</b> (${esc(x.resolution.role)}) at ${esc(x.resolution.at)} · ${esc(x.resolution.action)}${x.resolution.value != null ? " → " + esc(typeof x.resolution.value === "object" ? JSON.stringify(x.resolution.value) : x.resolution.value) : ""} · “${esc(x.resolution.reason)}”</div>` : ""}</div>`).join("");
-    bindSources(p);
+        <div class="exd">${esc(x.detail)}</div>${act}${thread("exception:" + x.id, x.title)}</div>`;
+  }
+  function rootLink(key, s) {
+    const x = s.exceptions.find(e => e.state === "open" && (e.snapshot === key || (Array.isArray(e.needs_input) ? e.needs_input.includes(key) : e.needs_input === key)));
+    if (x) return `<a href="#x-${esc(x.id)}">${esc(x.id)}</a>`;
+    if (s.inputs && key in s.inputs) return "Bank position (Policy &amp; limits tab)";
+    return "";
+  }
+  function paneExceptions(p, s) {
+    const all = s.exceptions;
+    if (!all.length) { p.innerHTML = `<p class="muted">No exceptions.</p>`; return; }
+    const readOnly = !isLatest();
+    const F = S.xfilter || "all";
+    const waiting = all.filter(mine).length;
+    const list = all.filter(x => F === "all" || (F === "mine" ? mine(x) : x.state === "open"));
+    const blocked = x => Array.isArray(x.blocked_by) && x.blocked_by.length;
+    const groups = {};
+    list.filter(blocked).forEach(x => { const k = x.blocked_by.slice().sort().join(", "); (groups[k] = groups[k] || []).push(x); });
+    const fbtn = (k, l) => `<button class="btn sm ${F === k ? "" : "ghost"}" data-xf="${k}" aria-pressed="${F === k}">${l}</button>`;
+    p.innerHTML = `<div class="row filters" role="group" aria-label="Show exceptions">${fbtn("all", `All (${all.length})`)}${fbtn("mine", `Waiting on you (${waiting})`)}${fbtn("open", `Open (${all.filter(x => x.state === "open").length})`)}</div>
+      <p class="small muted">Sorted by state and severity. High-severity items block the conclusion. Every decision needs a reason and is written to the hash-chained audit trail; the original extraction is never overwritten.</p>` +
+      (list.filter(x => !blocked(x)).map(x => excCard(x, s, readOnly)).join("") || (F === "mine" ? `<p class="muted">Nothing is waiting on your role.</p>` : "")) +
+      Object.entries(groups).map(([k, xs]) => {
+        const roots = k.split(", "), open = xs.filter(x => x.state === "open").length;
+        const links = roots.map(r => { const l = rootLink(r, s); return `<span class="mono">${esc(r)}</span>${l ? " (supply it via " + l + ")" : ""}`; }).join("; ");
+        return `<div class="exc grp ${open ? "open medium" : "resolved"}" role="group" aria-label="Calculations blocked by ${esc(k)}"><div class="exh">${open ? pill("blocked", open + " blocked") : pill("resolved")} <b>Waiting for input: ${esc(k)}</b></div>
+          <div class="exd">${xs.length} calculation(s) cannot run until ${links} ${roots.length > 1 ? "are" : "is"} supplied. They clear by themselves once the input exists; acknowledge one only if the input will never be available.</div>
+          <details><summary>Show the ${xs.length} blocked calculation(s)</summary>${xs.map(x => excCard(x, s, readOnly)).join("")}</details></div>`;
+      }).join("");
+    bindSources(p); bindComments(p);
+    $$("[data-xf]", p).forEach(b => b.onclick = () => { S.xfilter = b.dataset.xf; paneExceptions(p, s); const n = $(`[data-xf="${b.dataset.xf}"]`, p); if (n) n.focus(); });
     $$("[data-act]", p).forEach(b => b.onclick = guard(async () => submitDecision(b.dataset.x, b.dataset.act)));
   }
   function form(x, s) {
@@ -227,7 +326,7 @@
     if (a.includes("supply_input") && x.needs_input) {
       const need = Array.isArray(x.needs_input) ? x.needs_input : [x.needs_input];
       ctl = need.map(n => field(words(n.replace(/_cr$/, "")) + " (₹ Cr)", `<input class="inp" inputmode="decimal" data-in="${esc(n)}" data-x="${id}">`)).join("");
-      return `<div class="resolve"><div class="small">Bank-internal input (confidential). Enter from the Capital Market Exposure summary.</div><div class="row fields">${ctl}</div>${reason}<div class="row">${btn("supply_input", "Supply input")}</div></div>`;
+      return `<div class="resolve"><div class="small">Bank-internal input (confidential). Enter from the Capital Market Exposure summary${can("input.edit") ? ", or set it later in <b>Bank position</b> on the Policy &amp; limits tab" : ""}.</div><div class="row fields">${ctl}</div>${reason}<div class="row">${btn("supply_input", "Supply input")}</div></div>`;
     }
     if (a.includes("update_snapshot")) {
       ctl = `<div class="row fields">${field("Value", `<input class="inp" id="sv-${id}">`)}${field("Source", `<input class="inp" id="ss-${id}" placeholder="e.g. NSE issue information">`)}${field("URL", `<input class="inp" type="url" id="su-${id}">`)}${field("Retrieved at (IST)", `<input class="inp" type="datetime-local" id="st-${id}">`)}</div>`;
@@ -237,6 +336,9 @@
       const fsel = x.type === "tie_out" ? field("Field to correct", `<select id="fs-${id}">${(x.fields || []).map(f => `<option value="${esc(f)}">${esc(f)} = ${esc(s.fields[f] ? s.fields[f].value : "")}</option>`).join("")}</select>`) : "";
       ctl = `<div class="row fields">${fsel}${field("Corrected value", `<input class="inp" id="val-${id}">`)}${field("PDF page (optional)", `<input class="inp" id="pg-${id}" inputmode="numeric">`)}</div>`;
       return `<div class="resolve">${a.includes("correct") ? ctl : ""}${reason}<div class="row">${a.includes("accept") ? btn("accept", "Accept as extracted", "ghost") : ""}${a.includes("correct") ? btn("correct", "Save correction") : ""}${a.includes("acknowledge") ? btn("acknowledge", "Acknowledge", "ghost") : ""}${a.includes("not_applicable") ? btn("not_applicable", "Not applicable", "ghost") : ""}</div></div>`;
+    }
+    if (/breach/.test(x.type) || /^BR-/.test(x.id)) {
+      return `<div class="resolve"><div class="small"><b>Policy breach.</b> Acknowledging records that a person has seen it; it never turns the check into a pass. Final approval will then need a deviation approval reference.</div>${reason}<div class="row">${btn("acknowledge", "Acknowledge breach")}</div></div>`;
     }
     return `<div class="resolve">${reason}<div class="row">${a.map(act => btn(act, words(act), act === "acknowledge" ? "ghost" : "")).join("")}</div></div>`;
   }
@@ -258,15 +360,56 @@
   function paneFields(p, s) {
     const groups = {};
     Object.values(s.fields).forEach(f => (groups[f.group] = groups[f.group] || []).push(f));
-    let h = `<p class="small muted">Each value carries its page and a verbatim excerpt. “Verified” means the excerpt was found on the cited page and the value inside it, and every context check passed. Click a page to see it, with the value highlighted.</p>`;
+    const live = isLatest();
+    const challenged = k => s.exceptions.find(x => x.id === "CHL-" + k && x.state === "open");
+    const actions = f => {
+      const n = commentsFor("field:" + f.key).length, out = [];
+      if (challenged(f.key)) out.push(`<a href="#" class="small" data-goexc="CHL-${esc(f.key)}">challenged</a>`);
+      else if (live && can("field.challenge")) out.push(`<button class="btn sm ghost" data-frow="${esc(f.key)}" data-kind="challenge">Challenge<span class="sr"> ${esc(f.label)}</span></button>`);
+      out.push(`<button class="btn sm ghost" data-frow="${esc(f.key)}" data-kind="comments" aria-expanded="false">Comments (${n})<span class="sr"> on ${esc(f.label)}</span></button>`);
+      return out.join(" ");
+    };
+    let h = `<p class="small muted">Each value carries its page and a verbatim excerpt. “Verified” means the excerpt was found on the cited page and the value inside it, and every context check passed. Click a page to see it, with the value highlighted.${can("field.challenge") ? " If you disagree with a value, <b>Challenge</b> it: that raises an exception the analyst must correct or accept, with a reason." : ""}</p>`;
     for (const [g, list] of Object.entries(groups)) {
-      h += `<h3>${esc(g)}</h3><div class="tw"><table><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Period</th><th scope="col">Source</th><th scope="col">Readers</th><th scope="col">Confidence</th><th scope="col">Status</th></tr>` +
-        list.map(f => `<tr><td>${esc(f.label)}${f.critical ? ' <span class="pill mute">critical</span>' : ""}</td><td class="num">${f.original && f.original.value !== f.value ? `<s class="muted">${esc(withUnit(f.original.value, f.unit))}</s> ` : ""}${esc(withUnit(f.value, f.unit))}</td><td>${esc(f.period)}</td><td>${fieldCite(f)}</td>
-          <td class="small">${esc(agreeText(f))}</td><td>${esc(f.confidence || "")}${f.score != null ? ` <span class="small muted">${f.score}</span>` : ""}</td><td>${pill(f.status)}</td></tr>`).join("") + `</table></div>`;
+      h += `<h3>${esc(g)}</h3><div class="tw"><table><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Period</th><th scope="col">Source</th><th scope="col">Readers</th><th scope="col">Confidence</th><th scope="col">Status</th><th scope="col">Review</th></tr>` +
+        list.map(f => `<tr data-fkey="${esc(f.key)}"><td>${esc(f.label)}${f.critical ? ' <span class="pill mute">critical</span>' : ""}</td><td class="num">${f.original && f.original.value !== f.value ? `<s class="muted">${esc(withUnit(f.original.value, f.unit))}</s> ` : ""}${esc(withUnit(f.value, f.unit))}</td><td>${esc(f.period)}</td><td>${fieldCite(f)}</td>
+          <td class="small">${esc(agreeText(f))}</td><td>${esc(f.confidence || "")}${f.score != null ? ` <span class="small muted">${f.score}</span>` : ""}</td><td>${pill(f.status)}</td><td class="acts">${actions(f)}</td></tr>`).join("") + `</table></div>`;
     }
     h += `<h3>Market data snapshots (outside the RHP)</h3><div class="tw"><table><tr><th scope="col">Input</th><th scope="col">Value</th><th scope="col">Source</th><th scope="col">Tier</th><th scope="col">Retrieved</th><th scope="col">Freshness</th></tr>` +
-      s.snapshots.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${esc(withUnit(x.value, x.unit))}</td><td>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source)}</a>` : esc(x.source)}</td><td>${esc(x.tier)}</td><td>${esc(x.retrieved_at)}${x.retrieved_precision === "date" ? ' <span class="pill warn">time not recorded</span>' : ""}</td><td>${pill(x.freshness)}</td></tr>`).join("") + `</table></div>`;
+      s.snapshots.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${esc(withUnit(x.value, x.unit))}</td><td>${x.url && /^https?:\/\//i.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source)}</a>` : esc(x.source)}</td><td>${esc(x.tier)}</td><td>${esc(x.retrieved_at)}${x.retrieved_precision === "date" ? ' <span class="pill warn">time not recorded</span>' : ""}</td><td>${pill(x.freshness)}</td></tr>`).join("") + `</table></div>`;
+    if (s.as_of) h += `<p class="small muted">Freshness is measured against the appraisal date ${esc(typeof s.as_of === "object" ? (s.as_of.date || s.as_of.value || JSON.stringify(s.as_of)) : s.as_of)}.</p>`;
     p.innerHTML = h; bindSources(p);
+    $$("[data-goexc]", p).forEach(a => a.onclick = e => { e.preventDefault(); S.tab = "exceptions"; renderCase(); const t = document.getElementById("x-" + a.dataset.goexc); if (t) { t.tabIndex = -1; t.scrollIntoView(); t.focus({ preventScroll: true }); } });
+    $$("[data-frow]", p).forEach(b => b.onclick = () => fieldRow(b, s));
+    if (S.openThread && S.openThread.startsWith("field:")) { const b = $(`[data-frow="${CSS.escape(S.openThread.slice(6))}"][data-kind=comments]`, p); if (b) fieldRow(b, s); }
+  }
+  // Inline row under a field: either a challenge form or the comment thread.
+  function fieldRow(b, s) {
+    const tr = b.closest("tr"), key = b.dataset.frow, kind = b.dataset.kind, f = s.fields[key];
+    const next = tr.nextElementSibling, wasSame = next && next.classList.contains("frow") && next.dataset.kind === kind;
+    if (next && next.classList.contains("frow")) next.remove();
+    $$(`[data-frow="${CSS.escape(key)}"]`, tr).forEach(x => x.setAttribute("aria-expanded", "false"));
+    if (wasSame) { b.focus(); return; }
+    const row = document.createElement("tr"); row.className = "frow"; row.dataset.kind = kind;
+    const td = document.createElement("td"); td.colSpan = tr.children.length; row.appendChild(td);
+    if (kind === "challenge") {
+      const id = "chl-" + key.replace(/[^\w-]/g, "_");
+      td.innerHTML = `<div class="resolve"><div class="small">Challenge <b>${esc(f.label)}</b> = ${esc(withUnit(f.value, f.unit))}. This opens a high-severity exception (CHL-${esc(key)}); the conclusion stays withheld until it is corrected or accepted with a reason.</div>
+        ${field("Why do you doubt this value? (required, at least 10 characters; goes to the audit trail)", `<textarea id="${id}"></textarea>`)}
+        <div class="row"><button class="btn sm purple" data-chlgo>Raise challenge</button><button class="btn sm ghost" data-chlno>Cancel</button></div></div>`;
+      tr.after(row); b.setAttribute("aria-expanded", "true"); $("#" + id).focus();
+      $("[data-chlno]", row).onclick = () => { row.remove(); b.setAttribute("aria-expanded", "false"); b.focus(); };
+      $("[data-chlgo]", row).onclick = guard(async () => {
+        const reason = ($("#" + id).value || "").trim();
+        const r = await api(`/api/cases/${S.caseId}/fields/${encodeURIComponent(key)}/challenge`, { method: "POST", body: JSON.stringify({ reason }) });
+        toast(`Challenge raised · regenerated as v${r.version}${r.summary ? " · " + r.summary.exceptions_open + " open" : ""}`);
+        S.version = null; await viewCase(S.caseId); keepPlace();
+      });
+    } else {
+      td.innerHTML = `<div class="cmts open">${threadBody("field:" + key, f.label)}</div>`;
+      tr.after(row); b.setAttribute("aria-expanded", "true"); bindComments(row);
+      const t = $("textarea", row); if (t && !S.openThread) t.focus();
+    }
   }
   const agreeText = f => ({ agree: "code + LLM agree", disagree: "readers disagree", single: "one reader only", human: "hand-labelled", single_reader_mode: "code reader" }[f.agreement] || f.agreement || "");
 
@@ -287,7 +430,7 @@
 
   function panePolicy(p, s) {
     const P = s.policy;
-    let h = `<p class="small muted">Policy ${esc(P.version)} (${esc(P.status)}). Source: ${esc(P.source)}. Outcomes: pass, fail, conditional, manual review, pending, monitor, not applicable. A missing input is <b>pending</b>, never pass.</p>
+    let h = bankPosition(s) + `<h3>Investment Policy checks</h3><p class="small muted">Policy ${esc(P.version)} (${esc(P.status)})${s.gate && s.gate.draft_policy ? ` <span class="pill warn">draft policy</span>` : ""}. Source: ${esc(P.source)}. Outcomes: pass, fail, conditional, manual review, pending, monitor, not applicable. A missing input is <b>pending</b>, never pass.</p>
       <div class="tw"><table><tr><th scope="col">Rule</th><th scope="col">Clause</th><th scope="col">Threshold</th><th scope="col">Actual</th><th scope="col">Status</th><th scope="col">Detail</th></tr>${P.rules.map(r => `<tr><td><b>${esc(r.label)}</b><div class="small muted mono">${esc(r.id)}</div></td><td class="small">${esc(r.bank_clause || "unmapped")}<div class="muted">${esc(r.clause || "")}</div></td>
       <td class="small">${esc(r.threshold)}</td><td class="small">${esc(r.actual)}</td><td>${pill(r.status)}${r.reviewer_note ? `<div class="small">${esc(r.reviewer_note)}</div>` : ""}</td><td class="small">${esc(r.detail)}</td></tr>`).join("")}</table></div>
       <h3>Limits: utilisation and headroom</h3><div class="tw"><table><tr><th scope="col">Limit</th><th scope="col">Limit ₹ Cr</th><th scope="col">Used</th><th scope="col">Proposed</th><th scope="col">After</th><th scope="col">Headroom</th><th scope="col">Utilisation</th><th scope="col">Status</th></tr>
@@ -296,7 +439,36 @@
       ${P.uncertain && P.uncertain.length ? `<div class="card" style="margin-top:12px;background:var(--hubg)"><b>Policy version uncertain.</b> ${esc(P.uncertain.join("; "))}${P.uncertain_acknowledged ? ` · acknowledged by ${esc(P.uncertain_acknowledged.actor)}: “${esc(P.uncertain_acknowledged.reason)}”` : ""}</div>` : ""}
       <h3>Policy as code</h3><pre class="code" id="polyaml">loading…</pre>`;
     p.innerHTML = h;
-    api("/api/config/" + S.caseId).then(c => { const el = $("#polyaml"); if (el) el.textContent = c.policy_yaml; }).catch(() => {});
+    bindBankPosition(p, s);
+    if (!can("config.read")) { const el = $("#polyaml"); if (el) el.textContent = "The policy configuration file is shown to roles with the config.read permission. The thresholds in use are in the table above."; return; }
+    api("/api/config/" + S.caseId).then(c => { const el = $("#polyaml"); if (el) el.textContent = c.policy_yaml; }).catch(() => { const el = $("#polyaml"); if (el) el.textContent = "Not available for your role."; });
+  }
+  // Bank position: the proposed bid and the CME-summary inputs the policy is tested on.
+  function bankPosition(s) {
+    const I = s.inputs || {}, keys = Object.keys(I);
+    if (!keys.length) return "";
+    const M = s.metrics || {}, mv = k => M[k] && M[k].value != null ? M[k].value : null;
+    const show = v => v == null || v === "" ? "—" : v === "■■■" || isNaN(Number(v)) ? esc(v) : "₹" + inr(v) + " Cr";
+    const tested = mv("proposed_amount_cr"), maxBid = mv("max_bid_cr");
+    const editable = can("input.edit") && isLatest() && !s.masked;
+    return `<section class="card" aria-labelledby="bp-h"><h3 id="bp-h" style="margin-top:0">Bank position</h3>
+      <p class="small muted">The proposed bid and the bank-internal inputs (Capital Market Exposure summary) that the policy checks and limits are tested on. Confidential: masked below that clearance. ${tested != null ? `Policy is currently tested at <b>${show(tested)}</b> (whole lots at the cap price)${maxBid != null ? `; the 1% holding cap allows up to <b>${show(maxBid)}</b>` : ""}. The approver can only approve this tested amount.` : ""}</p>
+      <div class="tw"><table><tr><th scope="col">Input</th><th scope="col">Value</th><th scope="col">Set by</th><th scope="col">Reason</th></tr>${keys.map(k => { const v = I[k] || {};
+        return `<tr><td>${esc(words(k.replace(/_cr$/, "")))}</td><td class="num">${show(v.value)}</td><td class="small">${esc(v.actor || v.source || "")}${v.at ? ` · ${esc(v.at)}` : ""}</td><td class="small">${esc(v.reason || "")}</td></tr>`; }).join("")}</table></div>
+      ${editable ? `<form id="bpf" class="resolve" style="margin-top:10px"><div class="row fields">${field("Input", `<select name="key">${keys.map(k => `<option value="${esc(k)}">${esc(words(k.replace(/_cr$/, "")))} (₹ Cr)</option>`).join("")}</select>`)}${field("New value (₹ Cr)", `<input class="inp" name="value" inputmode="decimal" required>`)}</div>
+        ${field("Reason (required, at least 10 characters; goes to the audit trail)", `<textarea name="reason" required></textarea>`)}<div class="row"><button class="btn sm">Save and recompute</button><span class="small muted">Creates a new version. Section approvals that depend on it re-open.</span></div></form>` : ""}</section>`;
+  }
+  function bindBankPosition(p, s) {
+    const f = $("#bpf", p); if (!f) return;
+    const E = n => f.elements[n];
+    const pre = () => { const v = (s.inputs[E("key").value] || {}).value; E("value").value = v == null || v === "■■■" ? "" : v; };
+    E("key").onchange = pre; pre();
+    f.onsubmit = guard(async e => {
+      e.preventDefault();
+      const r = await api(`/api/cases/${S.caseId}/inputs`, { method: "POST", body: JSON.stringify({ key: E("key").value, value: E("value").value.trim(), reason: E("reason").value.trim() }) });
+      toast(`Saved · regenerated as v${r.version}${r.summary ? " · " + r.summary.exceptions_open + " open" : ""}`);
+      S.version = null; await viewCase(S.caseId); keepPlace();
+    });
   }
 
   function lineHtml(l, s) {
@@ -306,16 +478,16 @@
   }
   function paneNote(p, s) {
     const N = s.note, readOnly = !isLatest();
-    let h = `<p class="small muted">Every line is labelled: <span class="tg fact">Fact</span> extracted with its source, <span class="tg calc">Calc</span> system calculation, <span class="tg system">System</span> template text written by code from verified values, <span class="tg ai">AI</span> AI-written and number-guarded, <span class="tg human">Human</span> written by a person. An approval binds to the section's content fingerprint: any later change re-opens it.</p>`;
+    let h = (s.approval && s.approval.valid ? `<p class="small">Approved: the decision is shown at the top of the page and first in the Word and PDF note.</p>` : "") + `<p class="small muted">Every line is labelled: <span class="tg fact">Fact</span> extracted with its source, <span class="tg calc">Calc</span> system calculation, <span class="tg system">System</span> template text written by code from verified values, <span class="tg ai">AI</span> AI-written and number-guarded, <span class="tg human">Human</span> written by a person. An approval binds to the section's content fingerprint: any later change re-opens it.</p>`;
     for (const sec of N.sections) {
       const ap = sec.approval || {};
       h += `<div class="note-sec"><div class="sh"><h3 style="margin:0">${esc(sec.title)}</h3><div class="row">${pill(ap.state === "approved" ? "approved" : ap.state === "changed_since_approval" ? "changed_since_approval" : "pending", ap.state)}${ap.by ? `<span class="small muted">${esc(ap.by)} · ${esc(ap.at)}</span>` : ""}
         ${!sec.human_only && ap.state !== "approved" && can("section.approve") && !readOnly ? `<button class="btn sm purple" data-approve="${esc(sec.id)}" data-fp="${esc(sec.fingerprint)}">Approve section<span class="sr">: ${esc(sec.title)}</span></button>` : ""}<span class="small muted mono">#${esc(sec.fingerprint)}</span></div></div>
         ${(sec.lines || []).map(l => lineHtml(l, s)).join("")}
         ${(sec.tables || []).map(t => `<div class="small" style="margin-top:8px"><b>${esc(t.title)}</b> <span class="tg ${t.kind}">${esc(t.kind)}</span></div><div class="tw"><table><tr>${t.columns.map(c => `<th scope="col">${esc(c)}</th>`).join("")}</tr>${t.rows.map(r => `<tr>${r.map(c => `<td class="small">${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`).join("")}
-        ${sec.id === "recommendation" ? finalForm(s, readOnly) : ""}</div>`;
+        ${sec.id === "recommendation" ? finalForm(s, readOnly) : thread("section:" + sec.id, sec.title)}</div>`;
     }
-    p.innerHTML = h; bindSources(p);
+    p.innerHTML = h; bindSources(p); bindComments(p);
     $$("[data-approve]", p).forEach(b => b.onclick = guard(async () => {
       const r = await api(`/api/cases/${S.caseId}/sections/${b.dataset.approve}/approve`, { method: "POST", body: JSON.stringify({ fingerprint: b.dataset.fp }) });
       toast("Section approved · v" + r.version); await viewCase(S.caseId); keepPlace();
@@ -323,17 +495,23 @@
     const f = $("#final");
     if (f) f.onsubmit = guard(async e => {
       e.preventDefault();
-      const r = await api(`/api/cases/${S.caseId}/approve`, { method: "POST", body: JSON.stringify({ recommendation: f.reco.value, amount: f.amount.value, conditions: f.cond.value, outcome: f.outcome.value, note_fingerprint: s.note_fingerprint }) });
+      const E = n => f.elements[n], body = { recommendation: E("reco").value, amount: E("amount").value.trim(), conditions: E("cond").value, outcome: E("outcome").value, note_fingerprint: s.note_fingerprint };
+      if (E("devref")) body.deviation_ref = E("devref").value.trim();
+      const r = await api(`/api/cases/${S.caseId}/approve`, { method: "POST", body: JSON.stringify(body) });
       toast("Final approval recorded · v" + r.version); await viewCase(S.caseId); keepPlace();
     });
   }
   function finalForm(s, readOnly) {
     if (s.approval && s.approval.valid) return "";
     if (!can("case.approve") || readOnly) return `<div class="small muted" style="margin-top:8px">Final approval: approver role only, after all sections are approved and the conclusion gate is open. Maker-checker applies.</div>`;
-    const blocked = s.gate.state === "withheld";
+    const blocked = s.gate.state === "withheld", breaches = s.gate.state === "ready_with_breaches";
+    const m = (s.metrics || {}).proposed_amount_cr, tested = m && m.value != null && m.value !== "■■■" ? String(m.value) : "";
     return `<form id="final" class="resolve" style="margin-top:10px"><b>Approver's recommendation</b>${blocked ? `<div class="small" style="color:var(--bad)">${esc(s.gate.text)}</div>` : ""}
-      ${field("Outcome", `<select name="outcome"><option value="subscribe">Subscribe</option><option value="subscribe_conditions">Subscribe with conditions</option><option value="do_not_subscribe">Do not subscribe</option><option value="defer">Defer</option></select>`)}
-      ${field("Recommendation in your words (the system never writes this)", `<textarea name="reco"></textarea>`)}<div class="row fields">${field("Amount (₹ Cr)", `<input class="inp" name="amount" inputmode="decimal">`)}${field("Conditions", `<input class="inp" name="cond">`)}</div>
+      ${s.gate.draft_policy ? `<div class="small"><span class="pill warn">draft policy</span> The policy version is not approved; the note will be stamped “approved under draft policy”.</div>` : ""}
+      ${field("Outcome", `<select name="outcome">${Object.entries(OUTCOME).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>`)}
+      ${field("Recommendation in your words (the system never writes this)", `<textarea name="reco"></textarea>`)}<div class="row fields">${field("Amount (₹ Cr): the amount the policy was tested at", `<input class="inp" name="amount" inputmode="decimal" ${tested ? `value="${esc(tested)}" readonly aria-describedby="amt-h"` : ""}>`)}${field("Conditions", `<input class="inp" name="cond">`)}</div>
+      ${tested ? `<div class="small muted" id="amt-h">Policy checks and limits were tested at ₹${esc(inr(tested))} Cr (whole lots at the cap price). To approve a different amount, the analyst changes the proposed bid in <b>Bank position</b> first, so every check is re-run on it.</div>` : ""}
+      ${breaches ? field("Deviation approval reference (required: this note has acknowledged policy breaches)", `<input class="inp" name="devref" required minlength="5">`) : ""}
       <div class="row"><button class="btn purple" ${blocked ? "disabled" : ""}>Approve note v${s.version}</button><span class="small muted mono">note fingerprint ${esc(s.note_fingerprint)}</span></div></form>`;
   }
 
@@ -351,11 +529,14 @@
   }
 
   async function paneAudit(p, s) {
-    const [events, verify] = await Promise.all([api(`/api/cases/${S.caseId}/audit`), api("/api/audit/verify")]);
+    const [events, verify] = await Promise.all([api(`/api/cases/${S.caseId}/audit`), can("audit.verify") ? api("/api/audit/verify").catch(e => ({ unavailable: e.message })) : Promise.resolve({ unavailable: "needs the audit.verify permission; internal audit verifies the chain" })]);
     if (S.tab !== "audit" || !p.isConnected) return;  // the user moved on while this was loading
     const V = S.data.versions;
-    p.innerHTML = `<div class="grid g2"><div class="card"><b>Hash chain</b> ${verify.ok ? pill("ok", "intact") : pill("fail", "BROKEN")}<div class="small muted">${verify.events} events · head <span class="mono">${esc((verify.head || "").slice(0, 20))}…</span>${verify.ok ? "" : " · broken at seq " + verify.broken_at_seq}</div>
-      <div class="small muted">Audit and decision tables reject UPDATE and DELETE at the database level; each event hashes the previous one.</div></div>
+    const chain = verify.unavailable ? `<div class="card"><b>Hash chain</b><div class="small muted">Verification is not available to your role (${esc(verify.unavailable)}).</div></div>`
+      : `<div class="card"><b>Hash chain</b> ${verify.ok ? pill("ok", "intact") : pill("fail", "BROKEN")}<div class="small muted">${verify.events} events · head <span class="mono">${esc((verify.head || "").slice(0, 20))}…</span>${verify.mode ? " · " + esc(verify.mode === "hmac" ? "HMAC-SHA256 (keyed)" : "SHA-256 (unkeyed, development)") : ""}${verify.versions_checked != null ? " · " + verify.versions_checked + " version snapshots re-hashed" : ""}${verify.ok ? "" : verify.broken_at_seq != null ? " · broken at seq " + verify.broken_at_seq : ""}</div>
+      ${verify.problems && verify.problems.length ? `<ul class="small" style="color:var(--bad)">${verify.problems.slice(0, 8).map(x => `<li>${esc(typeof x === "string" ? x : JSON.stringify(x))}</li>`).join("")}</ul>` : ""}
+      <div class="small muted">Audit and decision tables reject UPDATE and DELETE at the database level; each event hashes the previous one.</div></div>`;
+    p.innerHTML = `${cycleTime(events)}<div class="grid g2">${chain}
       <div class="card"><b>Compare versions</b><div class="row" style="margin-top:6px"><select id="da" aria-label="From version">${V.map(v => `<option>${v.version}</option>`).join("")}</select> → <select id="db" aria-label="To version">${V.map((v, i) => `<option ${i === V.length - 1 ? "selected" : ""}>${v.version}</option>`).join("")}</select><button class="btn sm" id="diff">Diff</button></div><div id="diffout" class="small" role="status"></div></div></div>
       <h3>Versions</h3><div class="tw"><table><tr><th scope="col">v</th><th scope="col">Created</th><th scope="col">By</th><th scope="col">Trigger</th><th scope="col">Decisions</th><th scope="col">Open exc.</th><th scope="col">Conclusion</th><th scope="col">SHA-256</th></tr>${V.slice().reverse().map(v => `<tr><td>v${v.version}</td><td class="small">${esc(v.created_at)}</td><td>${esc(v.created_by)}</td><td class="small">${esc(v.trigger)}</td><td>${v.decisions}</td><td>${v.open_exceptions}</td><td>${pill(v.conclusion)}</td><td class="mono small">${esc(v.sha256.slice(0, 16))}…</td></tr>`).join("")}</table></div>
       <h3>Audit events</h3><div class="tw"><table><tr><th scope="col">#</th><th scope="col">Time (UTC)</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Reason</th><th scope="col">v</th></tr>${events.slice().reverse().map(e => `<tr><td>${e.seq}</td><td class="small mono">${esc(e.ts)}</td><td>${esc(e.actor)}<div class="small muted">${esc(e.role)}</div></td><td>${esc(e.action)}</td><td class="small">${esc(e.target)}</td><td class="small">${esc((e.before || "").slice(0, 80))}</td><td class="small">${esc((e.after || "").slice(0, 120))}</td><td class="small">${esc(e.reason)}</td><td>${e.version ?? ""}</td></tr>`).join("")}</table></div>`;
@@ -368,9 +549,31 @@
     });
   }
 
+  // Cycle time from the audit trail (elapsed time between recorded actions, not hands-on effort).
+  const NOT_HUMAN = new Set(["export", "version_generated", "case_registered", "document_registered", "extraction_completed", "login", "login_failed"]);
+  function cycleTime(events) {
+    const rev = events.slice().reverse();
+    const start = rev.find(e => e.action === "extraction_started") || rev.find(e => e.action === "extraction_completed");
+    if (!start) return "";
+    const ev = events.filter(e => e.seq >= start.seq), t = e => e ? Date.parse(e.ts) : null, t0 = t(start);
+    const last = f => ev.filter(f).pop(), first = f => ev.find(f);
+    const human = ev.filter(e => e.actor !== "system" && !NOT_HUMAN.has(e.action));
+    const draft = first(e => e.action === "version_generated");
+    const ms = [["Run started", start, "system"], ["First draft generated", draft], ["First human action", human[0]],
+      ["Last exception resolved", last(e => /^exception_/.test(e.action))], ["Last section approved", last(e => e.action === "section_approved")], ["Final approval", last(e => e.action === "final_approval")]];
+    const roles = {};
+    human.forEach(e => { const r = roles[e.role] = roles[e.role] || { n: 0, a: e, b: e, kinds: {} }; r.n++; r.b = e; r.kinds[e.action] = (r.kinds[e.action] || 0) + 1; });
+    return `<section class="card" aria-labelledby="ct-h" style="margin-bottom:14px"><h3 id="ct-h" style="margin-top:0">Cycle time (this cycle, from the audit trail)</h3>
+      <p class="small muted">Elapsed time since the run started, from timestamps in the hash-chained audit trail. This is calendar time between recorded actions, not hands-on effort: reading and thinking time is not logged. ${human.length} human action(s) so far.</p>
+      <div class="grid g2"><div class="tw"><table><tr><th scope="col">Milestone</th><th scope="col">When (UTC)</th><th scope="col">Since run start</th></tr>${ms.map(([l, e]) => `<tr><td>${esc(l)}</td><td class="small mono">${e ? esc(e.ts) : "—"}</td><td class="num">${e ? fmtDur(t(e) - t0) : "not yet"}</td></tr>`).join("")}</table></div>
+      <div class="tw"><table><tr><th scope="col">Role</th><th scope="col">Actions</th><th scope="col">First → last action</th><th scope="col">What</th></tr>${Object.entries(roles).map(([r, x]) => `<tr><td>${esc(r)}</td><td class="num">${x.n}</td><td class="num">${fmtDur(t(x.b) - t(x.a))}</td><td class="small">${esc(Object.entries(x.kinds).map(([k, n]) => `${n} × ${k.replace(/_/g, " ")}`).join(", "))}</td></tr>`).join("") || `<tr><td colspan="4" class="small muted">No human actions yet.</td></tr>`}</table></div></div></section>`;
+  }
+
   function panePipeline(p, s) {
     const t = s.timings || {}, d = s.document || {};
-    p.innerHTML = `<div class="grid g2"><div class="card"><b>Run</b><div class="kv" style="margin-top:8px"><div>Mode</div><div>${esc(s.mode)}${s.model ? " · " + esc(s.model) : ""}</div><div>Computed</div><div>${esc(s.computed_at)}</div>
+    const ls = s.llm_status;
+    p.innerHTML = `<div class="grid g2"><div class="card"><b>Run</b><div class="kv" style="margin-top:8px"><div>Mode</div><div>${esc(s.mode)}${s.model ? " · " + esc(s.model) : ""}</div>
+      ${ls ? `<div>LLM status</div><div>${pill(ls.state === "ok" ? "ok" : ls.state === "degraded" ? "error" : "skipped", ls.state)}${ls.detail ? ` <span class="small">${esc(ls.detail)}</span>` : ""}</div>` : ""}<div>Computed</div><div>${esc(s.computed_at)}</div>
       <div>Extraction</div><div>${inr((t.extract_total_ms || 0) / 1000, 2)} s (pattern ${t.pattern_reader_ms ?? "—"} ms${t.llm_reader_ms ? ", LLM " + inr(t.llm_reader_ms / 1000, 1) + " s" : ""}, outlines ${t.outline_reader_ms ?? "—"} ms)</div>
       <div>Validate → note</div><div>${t.compute_ms} ms</div><div>Snapshot</div><div class="mono">${esc(s.snapshot_sha256)}</div><div>Config</div><div class="mono small">${esc(JSON.stringify(s.registry.versions))}</div>
       <div>Config SHA-256</div><div class="mono small">${esc(s.registry.config_sha256)}</div></div></div>

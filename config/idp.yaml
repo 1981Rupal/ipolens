@@ -1,0 +1,22 @@
+# Identity-provider mapping for IPOLENS_AUTH=proxy.
+# The bank's IdP (Azure AD / ADFS / Keycloak via oauth2-proxy, or the API gateway) authenticates the
+# user and forwards the identity in headers. IPOLens trusts these headers ONLY from the CIDRs in
+# IPOLENS_TRUSTED_PROXIES; the proxy must strip any client-supplied copies of these headers.
+version: idp-2026.12.1
+
+headers:
+  user: X-Forwarded-User                  # stable login id (sAMAccountName / UPN)
+  name: X-Forwarded-Preferred-Username    # display name; falls back to the user id
+  groups: X-Forwarded-Groups
+  groups_separator: ","
+
+# IdP group -> IPOLens role (roles and permissions live in security.yaml). Matching is
+# case-insensitive. A user whose groups map to two different roles is refused: one person cannot
+# be both maker and checker. A user with no mapped group is refused.
+group_roles:
+  IPOLENS-DCM-ANALYST: analyst
+  IPOLENS-DCM-REVIEWER: reviewer
+  IPOLENS-TREASURY-APPROVER: approver
+  IPOLENS-INTERNAL-AUDIT: auditor
+  IPOLENS-CREDIT-RISK-OBSERVER: viewer
+  IPOLENS-PLATFORM-ADMIN: admin

@@ -139,41 +139,85 @@ def parse_date(s: str | None) -> str | None:
     return None
 
 
+def norm_text(s: str | None) -> str:
+    """Lower-case, quotes unified, whitespace collapsed to single spaces (token boundaries kept)."""
+    s = str(s or "")
+    s = s.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"').replace("−", "-")
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def number_in_text(d: Decimal, text: str) -> bool:
+    """A number is 'in' a text only as a whole token: 1000 is not inside 1,000.41, and 83 is not
+    inside 360.08 3,626.48. Whitespace inside a printed number is tolerated (PDF text layers split
+    '3,626. 48') only right after a separator, so it never joins two numbers."""
+    t = norm_text(text)
+    for v in number_variants(d):
+        pat = "".join(re.escape(ch) + (r"\s?" if ch in ",." else "") for ch in v)
+        if re.search(r"(?<![\d.,])" + pat + r"(?![\d]|[.,]\d)", t):
+            return True
+    return False
+
+
+def date_in_text(iso: str, text: str) -> bool:
+    """Day, month and year must all be present, in a common printed form."""
+    t = norm_text(text)
+    y, mth, d = iso.split("-")
+    mon, day = MONTHS[int(mth) - 1], str(int(d))
+    forms = [rf"{mon}\s*0?{day}(?!\d)(?:st|nd|rd|th)?\s*,?\s*{y}", rf"(?<!\d)0?{day}(?:st|nd|rd|th)?\s*{mon}\s*,?\s*{y}",
+             rf"(?<!\d){y}-{mth}-{d}(?!\d)", rf"(?<!\d)0?{day}[./-]0?{int(mth)}[./-]{y}(?!\d)"]
+    return any(re.search(f, t) for f in forms)
+
+
+def text_tokens(value) -> list[str]:
+    return [t for t in re.split(r"[\s;,()/]+", norm_text(value)) if len(t) >= 2]
+
+
 def value_in_text(value, unit: str, text: str) -> bool:
-    """Does `value` visibly appear in `text`? Numbers in any grouping; dates in any common form;
-    text by its first significant token. This is the 'value is in its excerpt' check."""
-    ex = norm_ws(text)
-    if not ex or value is None:
+    """Does `value` visibly appear in `text`? Numbers as whole tokens in any grouping; dates with
+    day, month and year; text with every significant token. This is the 'value is in its excerpt' check."""
+    if not norm_ws(text) or value is None:
         return False
     if unit == "date":
         iso = parse_date(value)
-        if not iso:
-            return False
-        y, mth, d = iso.split("-")
-        mon = MONTHS[int(mth) - 1]
-        return (mon + str(int(d))) in ex or (str(int(d)) + mon) in ex or iso in ex
+        return bool(iso) and date_in_text(iso, text)
     if unit != "text":
         d = to_decimal(value)
         if d is None:
             return False
         if d == 0 and re.search(r"(^|\s)[-–—](\s|$)", text):
             return True
-        return any(norm_ws(x) in ex for x in number_variants(d))
-    toks = [t for t in re.split(r"[\s;,()/]+", str(value)) if len(t) >= 3]
-    tok = toks[0] if toks else str(value)
-    return norm_ws(tok) in ex
+        return number_in_text(d, text)
+    toks = text_tokens(value)
+    if not toks:
+        return False
+    ex = norm_ws(text)
+    return all(norm_ws(t) in ex for t in toks)
 
 
-def values_equal(a, b, unit: str) -> bool:
+def _list_items(s, loose: bool = False) -> set[str]:
+    sep = r";|,|\band\b" if loose else r";"
+    return {norm_ws(x) for x in re.split(sep, str(s), flags=re.I) if norm_ws(x)}
+
+
+def values_equal(a, b, unit: str, as_list: bool | None = None) -> bool:
+    """Numbers within 0.005; dates as the same ISO day; text as the same normalised string.
+    List fields (items separated by ';', e.g. lead managers, promoters) compare as sets."""
     if a is None or b is None:
         return False
     if unit not in ("text", "date"):
         da, db = to_decimal(a), to_decimal(b)
         return da is not None and db is not None and abs(da - db) < Decimal("0.006")
     if unit == "date":
-        return parse_date(a) == parse_date(b)
-    na, nb = norm_ws(a), norm_ws(b)
-    return bool(na) and bool(nb) and (na[:12] in nb or nb[:12] in na)
+        da, db = parse_date(a), parse_date(b)
+        return da is not None and da == db
+    loose = bool(as_list)               # a field declared `list: true` may also be separated by commas or "and"
+    if as_list is None:
+        as_list = ";" in str(a) or ";" in str(b)
+    if as_list:
+        ia, ib = _list_items(a, loose), _list_items(b, loose)
+        return bool(ia) and ia == ib
+    na, nb = norm_ws(a).rstrip("."), norm_ws(b).rstrip(".")
+    return bool(na) and na == nb
 
 
 def jsonable(v):

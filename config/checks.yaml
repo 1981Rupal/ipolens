@@ -1,5 +1,5 @@
 # Deterministic checks. Same expression language as metrics.yaml.
-version: checks-2026.12.1
+version: checks-2026.12.2
 
 # Tie-outs: arithmetic identities inside the RHP. A failure means one input is probably mis-extracted,
 # so every field involved is pulled back into review.
@@ -8,8 +8,11 @@ tie_outs:
      lhs: "revenue_{p} + other_income_{p}", rhs: "total_income_{p}", abs_tol: 0.05}
   - {id: "TI_BALANCE_{p}", for_each: all_periods, label: "Equity + liabilities = total assets ({p})",
      lhs: "total_equity_{p} + total_liabilities_{p}", rhs: "total_assets_{p}", abs_tol: 0.05}
-  - {id: "TI_EPS_{LA}", label: "Diluted EPS × post-issue shares ≈ PAT ({LA}, within 2%)",
-     lhs: "eps_diluted_{LA} * post_offer_shares / MILLION", rhs: "pat_{LA}", pct_tol: 2}
+  # Diluted EPS is PAT over the weighted-average diluted shares of the year, not the post-issue count.
+  # Pre-offer shares are the closest extracted proxy: equal to post-issue shares in a pure offer for sale,
+  # and free of the new shares of a fresh issue (which would make EPS x post-issue shares overshoot PAT).
+  - {id: "TI_EPS_{LA}", label: "Diluted EPS × pre-offer shares ≈ PAT ({LA}, within 2%; weighted-share proxy)",
+     lhs: "eps_diluted_{LA} * pre_offer_shares / MILLION", rhs: "pat_{LA}", pct_tol: 2}
   - {id: TI_OFS_SHARES, label: "Pre-offer shares = post-offer shares (pure offer for sale)",
      when: {field: offer_type, contains: "Offer for Sale only"},
      lhs: "pre_offer_shares", rhs: "post_offer_shares", abs_tol: 0}

@@ -1,8 +1,14 @@
 """Exceptions: everything a person must look at, with stable IDs so decisions survive re-runs.
 
-Each exception lists the actions a reviewer may take. The allowed actions are deliberately narrow:
-a policy breach can be acknowledged but not turned into a pass; a source conflict can only be
-resolved by choosing a candidate (with a reason); nothing can be resolved without a reason.
+Each exception lists the actions a reviewer may take and the permission needed to take them
+(`requires`). The allowed actions are deliberately narrow: a policy breach can be acknowledged but
+not turned into a pass; a source conflict can only be resolved by choosing a candidate (with a
+reason); nothing can be resolved without a reason.
+
+A decision resolves an exception only while the exception still has the type it had when the
+decision was taken. An input that was "missing" and is then supplied can turn into a breach: the
+breach is a new item (``BR-<rule>``) that needs its own acknowledgement by a reviewer or approver,
+and is never shown as resolved by the person who typed the input.
 """
 from __future__ import annotations
 
@@ -12,12 +18,14 @@ ACTIONS = {
     "missing": ["correct", "not_applicable"],
     "low_confidence": ["accept", "correct"],
     "reader_disagreement": ["choose", "correct"],
+    "reviewer_challenge": ["correct", "accept"],
     "source_conflict": ["choose"],
     "tie_out": ["acknowledge", "correct"],
     "stale_data": ["acknowledge", "update_snapshot"],
     "missing_snapshot": ["update_snapshot"],
     "timestamp_precision": ["acknowledge"],
     "calc": ["acknowledge"],
+    "calc_blocked": ["acknowledge"],
     "policy_review": ["set_outcome"],
     "policy_pending": ["supply_input", "correct"],
     "policy_breach": ["acknowledge"],
@@ -26,7 +34,52 @@ ACTIONS = {
     "ocr": ["acknowledge"],
     "narrative": ["acknowledge"],
 }
+# Permission needed to act on an exception, by type. Everything else needs `exception.resolve`.
+REQUIRES = {
+    "policy_review": "judgement.record",
+    "policy_version": "judgement.record",
+    "policy_breach": "breach.acknowledge",
+}
+JUDGEMENT_PERMS = {"judgement.record", "breach.acknowledge"}
 SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
+USABLE = {"ok", "provisional", "flagged", "reviewer_override"}
+
+
+def requires(type_: str | None) -> str:
+    return REQUIRES.get(type_ or "", "exception.resolve")
+
+
+def is_judgement(type_: str | None) -> bool:
+    return requires(type_) in JUDGEMENT_PERMS
+
+
+def blocked_roots(metrics: dict, mid: str, seen: set | None = None) -> list[str]:
+    """Root inputs (fields, snapshots, bank inputs) whose absence blocks a metric, following the
+    metric dependency chain, so a reviewer sees one cause instead of a cascade."""
+    seen = seen if seen is not None else set()
+    if mid in seen or mid not in metrics:
+        return []
+    seen.add(mid)
+    roots: list[str] = []
+    for inp in metrics[mid].get("inputs", []):
+        if inp.get("kind") == "constant":
+            continue
+        if inp.get("kind") == "metric":
+            if inp.get("status") not in USABLE:
+                roots += blocked_roots(metrics, inp["name"], seen)
+        elif inp.get("value") is None:
+            roots.append(inp["name"])
+    return sorted(set(roots))
+
+
+def _resolution_for(x: dict, r: dict | None) -> dict | None:
+    """A decision applies only to the exception type it was taken on (and a challenge is not a resolution)."""
+    if not r or r.get("action") == "challenge":
+        return None
+    t = (r.get("exception") or {}).get("type")
+    if t is not None and t != x["type"]:
+        return None
+    return r
 
 
 def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, policy: dict, doc_record: dict | None,
@@ -35,7 +88,7 @@ def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, polic
 
     def add(id_, type_, severity, title, detail, **extra):
         X.append({"id": id_, "type": type_, "severity": severity, "title": title, "detail": detail,
-                  "actions": ACTIONS[type_], **extra})
+                  "actions": list(ACTIONS[type_]), "requires": requires(type_), **extra})
 
     for f in fields.values():
         if f.get("override"):
@@ -84,8 +137,19 @@ def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, polic
         add("SNP-TIMESTAMP", "timestamp_precision", "medium", "Snapshot retrieval time not recorded",
             f"{len(date_only)} snapshot(s) carry a retrieval date but no time: {', '.join(date_only)}. Changeable market data should carry a full timestamp.")
 
+    catalogue = reg.sources.get("snapshot_catalogue") or {}
     for m in calc["metrics"].values():
-        if m["status"] in ("blocked", "not_meaningful", "division_by_zero", "non_comparable", "unit_mismatch", "error", "flagged"):
+        if m["status"] == "blocked":
+            roots = blocked_roots(calc["metrics"], m["id"])
+            add("MET-" + m["id"], "calc_blocked", "medium", f"Calculation blocked: {m['label']}", m.get("detail", ""), metric=m["id"],
+                blocked_by=roots)
+            snap_roots = [k for k in roots if k in catalogue]
+            if snap_roots:                      # the missing input is a market input: it can be entered here
+                X[-1]["actions"].append("update_snapshot")
+                X[-1]["snapshots"] = snap_roots
+                X[-1]["snapshot"] = snap_roots[0]
+                X[-1]["unit"] = catalogue[snap_roots[0]].get("unit")
+        elif m["status"] in ("not_meaningful", "division_by_zero", "non_comparable", "unit_mismatch", "error", "flagged"):
             add("MET-" + m["id"], "calc", "medium", f"Calculation {m['status'].replace('_', ' ')}: {m['label']}", m.get("detail", ""), metric=m["id"])
 
     for r in policy["rules"]:
@@ -96,12 +160,12 @@ def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, polic
             add("POL-" + r["id"], "policy_pending", "high", f"Policy input missing: {r['label']}", r["detail"], policy=r["id"],
                 needs_input=r.get("needs_input"), field=(r.get("inputs") or [None])[0] if r["type"] == "rating_floor" else None)
         elif r["status"] == "fail":
-            add("POL-" + r["id"], "policy_breach", "high", f"Policy breach: {r['label']}", f"{r['actual']} · {r['detail']}", policy=r["id"])
+            add("BR-" + r["id"], "policy_breach", "high", f"Policy breach: {r['label']}", f"{r['actual']} · {r['detail']}", policy=r["id"])
     for l in policy["limits"]:
         if l["status"] == "pending":
             add("LIM-" + l["id"], "limit_pending", "high", f"Limit input missing: {l['label']}", l["detail"], needs_input=l.get("needs_input"))
         elif l["status"] == "fail":
-            add("LIM-" + l["id"], "policy_breach", "high", f"Limit breach: {l['label']}", l["detail"])
+            add("BR-" + l["id"], "policy_breach", "high", f"Limit breach: {l['label']}", l["detail"], limit=l["id"])
     if policy.get("uncertain"):
         add("PVER", "policy_version", "high", "Policy version uncertain", "; ".join(policy["uncertain"]) +
             ". The system will not support a conclusion until a reviewer confirms the version and thresholds in use.")
@@ -115,17 +179,26 @@ def build_exceptions(reg, fields: dict, snapshots: list[dict], calc: dict, polic
         add("NAR-" + g["section"], "narrative", "high", f"AI text contains unsupported numbers ({g['section']})",
             "Blocked numbers: " + ", ".join(g["numbers"]) + ". They match no verified fact or calculation.")
 
+    # a reviewer's challenge of a value the system had accepted (Task 6: correct values with a reason)
+    for rid, r in resolutions.items():
+        if r.get("action") == "challenge" and r.get("field") in fields:
+            f = fields[r["field"]]
+            add(rid, "reviewer_challenge", "high", f"Challenged by {r.get('actor')}: {f['label']}",
+                f"Value {f.get('value')} ({f['unit']}) from PDF p.{f.get('pdf_page')} challenged: {r.get('reason')}. "
+                "Correct it with its page, or accept it as extracted, with a reason.",
+                field=f["key"], unit=f["unit"], value=f.get("value"), challenge={k: r.get(k) for k in ("actor", "role", "at", "reason")})
+
     ids = set()
     for x in X:
-        r = resolutions.get(x["id"])
+        r = _resolution_for(x, resolutions.get(x["id"]))
         x["state"] = "resolved" if r else "open"
         x["resolution"] = r
         ids.add(x["id"])
     # exceptions whose cause disappeared because a person resolved them stay visible, as resolved
     for rid, r in resolutions.items():
-        if rid not in ids and r.get("exception"):
+        if rid not in ids and r.get("exception") and r.get("action") != "challenge":
             e = r["exception"]
             X.append({"id": rid, "type": e.get("type"), "severity": e.get("severity", "medium"), "title": e.get("title", rid),
-                      "detail": e.get("detail", ""), "actions": [], "state": "resolved", "resolution": r})
+                      "detail": e.get("detail", ""), "actions": [], "requires": requires(e.get("type")), "state": "resolved", "resolution": r})
     X.sort(key=lambda x: (x["state"] != "open", SEV_ORDER[x["severity"]], x["id"]))
     return X

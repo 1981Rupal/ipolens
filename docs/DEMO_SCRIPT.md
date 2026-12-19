@@ -4,7 +4,7 @@
 
 | # | Who | Do | Say |
 |---|---|---|---|
-| 1 | Asha (analyst) | Open *Tonbo Imaging* → reader *Deterministic* → **Run** | "554 pages to a first draft in about 3 seconds. 91 of 91 fields verified against their pages, 60 metrics, 14 of 14 tie-outs. The conclusion is **withheld**: the system knows what it does not know." |
+| 1 | Asha (analyst) | Open *Tonbo Imaging* → reader *Deterministic* → **Run** | "554 pages to a first draft in seconds, about 10 on a laptop. 91 of 91 fields verified against their pages, 60 metrics, 14 of 14 tie-outs. The conclusion is **withheld**: the system knows what it does not know." |
 | 2 | | **Extracted fields** → click *RHP p.106* on "Shares offered" | "The real page, value highlighted, excerpt stored, every check listed. Nothing is trusted until it is found on the page." |
 | 3 | | **Calculations** → *Issue size* | "Exact decimal on unrounded inputs, formula shown, each input linked to its page. The same formula is a live Excel formula." |
 | 4 | | **Exceptions** → issue-size conflict | "₹852.18 Cr vs ₹852.09 Cr. The system will not pick. It explains the gap (14,000 employee shares × ₹65) and asks a person." Choose RHP, type a reason, confirm. "Version 2, logged." |

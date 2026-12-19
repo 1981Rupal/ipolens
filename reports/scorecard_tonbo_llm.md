@@ -1,22 +1,30 @@
 # Scorecard · Tonbo Imaging India Limited · reader `llm` · `ollama:qwen3.5:4b`
 
-Measured 2026-12-12T15:39:57+00:00 on document sha256 `85e1fde8bb467bb4…`. Config {"fields": "fields-2026.12.1", "metrics": "metrics-2026.12.1", "checks": "checks-2026.12.1", "policy": "AU-IP-DEMO-2026.1", "sources": "sources-2026.12.1", "icnote": "icnote-2026.12.1"}.
+Measured 2026-12-19T18:08:07+00:00 on document sha256 `85e1fde8bb467bb4…`. Config {"fields": "fields-2026.12.2", "metrics": "metrics-2026.12.1", "checks": "checks-2026.12.2", "policy": "AU-IP-DEMO-2026.1", "sources": "sources-2026.12.2", "icnote": "icnote-2026.12.1"}.
 
 | Measure | Result | Gate |
 |---|---|---|
-| Field accuracy, critical fields (vs hand-labelled gold) | **98.21%** of 56 | ≥95% ✅ |
-| Field accuracy, all gold fields | 90.11% of 91 | |
-| Evidence valid, strict (one contiguous excerpt on the cited page, value inside) | 32.97% | 100% ❌ |
+| Field accuracy, critical fields (vs hand-labelled gold) | **96.43%** of 56 | ≥95% ✅ |
+| Field accuracy, all gold fields | 89.01% of 91 | |
+| Evidence valid, strict (one contiguous excerpt on the cited page, value inside) | 29.67% | 100% ❌ |
 | Cited page agrees with gold | 85.71% | |
-| Fields verified without human help | 32.97% | |
+| Fields verified without human help | 29.67% | |
 | Calculation accuracy vs independent exact arithmetic (of metrics computed) | **100.0%** of 10 | 100% ✅ |
 | Calculation coverage (key metrics computable from extracted inputs) | 100.0% of 10 | |
 | Key metrics equal to values computed from gold inputs (end to end) | 76.92% | |
 | Metrics computed | 50/60 | |
-| Tie-outs | {'pass': 10, 'fail': 0, 'skipped': 4, 'not_applicable': 0} | |
+| Tie-outs | {'pass': 11, 'fail': 0, 'skipped': 3, 'not_applicable': 0} | |
 | IC note sections populated | 100.0% | ≥90% ✅ |
-| Machine time to first draft | 2.12 s (+ 197.5 s model time in 6 LLM calls as first measured; this run served 6 from the prompt cache) | |
-| Open exceptions for the reviewer | 78 | |
+| Machine time to first draft (extraction + compute, document already ingested) | 2.14 s (+ 139.5 s model time in 6 LLM calls as first measured; this run served 6 from the prompt cache) | |
+| End to end including PDF ingestion (0.11 s) | 2.25 s | |
+| Open exceptions for the reviewer | 81 | |
+| LLM status | ok | |
+
+## Wrong values
+
+| Field | Got | Gold |
+|---|---|---|
+| credit_rating | BBB+/Stable (Long term), A2 (Short term) | BBB+/Stable (Crisil), A2 short term |
 
 ## Not found (flagged to the reviewer, never filled in)
 

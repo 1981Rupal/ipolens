@@ -130,17 +130,29 @@ def test_group_exposure_cap_breach(reg, doc, extraction):
         r.case["bank_inputs"]["existing_group_exposure_cr"] = 30
     s = run(reg, doc, extraction, reg_mutate=rm)
     r = next(r for r in s["policy"]["rules"] if r["id"] == "GROUP_CAP")
-    assert r["status"] == "fail" and "POL-GROUP_CAP" in xids(s)
+    assert r["status"] == "fail" and "BR-GROUP_CAP" in xids(s)      # breaches have their own ids (BR-<rule>)
 
 
 def test_stale_and_future_snapshots(reg, doc, extraction):
+    def live(r):
+        r.case.pop("appraisal_as_of", None)          # a live appraisal: staleness measured at the run time
     late = dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc)
-    s = run(reg, doc, extraction, at=late)
+    s = run(reg, doc, extraction, at=late, reg_mutate=live)
     assert "STL-price_band_high" in xids(s)
     assert next(x for x in s["exceptions"] if x["id"] == "STL-price_band_high")["severity"] == "high"
+    assert s["as_of_basis"] == "run time"
     early = dt.datetime(2026, 10, 1, tzinfo=dt.timezone.utc)
-    s2 = run(reg, doc, extraction, at=early)
+    s2 = run(reg, doc, extraction, at=early, reg_mutate=live)
     assert next(x for x in s2["snapshots"] if x["key"] == "price_band_high")["freshness"] == "future"
+
+
+def test_appraisal_as_of_pins_staleness(reg, doc, extraction):
+    """C13/T9: the reference case is appraised as of its snapshot date, so it does not decay on 7 Jan 2027."""
+    late = dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc)
+    s = run(reg, doc, extraction, at=late)
+    assert s["as_of"].startswith("2026-12-08") and s["as_of_basis"] == "case.yaml appraisal_as_of"
+    assert not any(x.startswith("STL-") for x in xids(s))
+    assert {x["freshness"] for x in s["snapshots"]} == {"fresh"}
 
 
 def test_missing_required_snapshot_raises_exception(reg, doc, extraction):
@@ -181,7 +193,7 @@ def test_policy_version_uncertainty_blocks_conclusion(snap):
 def test_number_guard():
     from decimal import Decimal
     from ipolens.narrative.guard import allowed_numbers, unsupported_numbers
-    allowed = allowed_numbers(["3626.48", "-177.37", "852.18322", "22.689"])
+    allowed = allowed_numbers([("3626.48", "INR mn"), ("-177.37", "INR mn"), ("852.18322", "INR Cr"), ("22.689", "%")])
     assert unsupported_numbers("Revenue was ₹3,626.48 mn (₹362.65 Cr) in FY26 and fell 22.69%; Q1 loss of ₹177.37 mn.", allowed) == []
     assert unsupported_numbers("The issue of ₹999.99 Cr is priced at 41 times earnings in 2026.", allowed) == ["999.99", "41"]
 

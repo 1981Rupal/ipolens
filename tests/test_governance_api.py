@@ -86,7 +86,8 @@ def test_full_cycle_with_maker_checker(client, ready):
         if not s["human_only"]:
             assert client.post(f"/api/cases/tonbo-2026/sections/{s['id']}/approve", json={"fingerprint": s["fingerprint"]}, headers=R).status_code == 200
     snap = client.get("/api/cases/tonbo-2026", headers=P).json()["snapshot"]
-    body = {"recommendation": "Subscribe within the holding cap, with stop-loss monitoring.", "note_fingerprint": snap["note_fingerprint"]}
+    body = {"recommendation": "Subscribe within the holding cap, with stop-loss monitoring.", "note_fingerprint": snap["note_fingerprint"],
+            "amount": snap["metrics"]["proposed_amount_cr"]["value"]}
     # maker-checker: a person who reviewed this cycle cannot approve, even holding the approver role
     from ipolens.api import app as appmod
     from ipolens.security.auth import User
@@ -94,6 +95,8 @@ def test_full_cycle_with_maker_checker(client, ready):
     with pytest.raises(Forbidden):
         appmod.SVC.final_approve(User("reviewer", "Rohan", "approver"), "tonbo-2026", body)
     assert client.post("/api/cases/tonbo-2026/approve", json={**body, "recommendation": "too short"}, headers=P).status_code == 422
+    # the approved amount must be the amount the policy was tested at
+    assert client.post("/api/cases/tonbo-2026/approve", json={**body, "amount": "30"}, headers=P).status_code == 422
     r = client.post("/api/cases/tonbo-2026/approve", json=body, headers=P)
     assert r.status_code == 200 and r.json()["state"] == "approved"
 

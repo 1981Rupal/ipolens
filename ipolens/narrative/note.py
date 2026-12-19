@@ -13,6 +13,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
 
 from ..calc.engine import CalcEngine
 from ..core.numbers import fmt_indian, to_decimal
@@ -50,13 +54,15 @@ def cite(ref: dict) -> str:
 
 class NoteBuilder:
     def __init__(self, reg, facts: dict, calc: dict, policy: dict, exceptions: list, outlines: dict, peers: list,
-                 gate: dict, approval: dict | None, adapter=None, narrative_cache: dict | None = None):
+                 gate: dict, approval: dict | None, adapter=None, narrative_cache: dict | None = None, listing: dict | None = None):
         self.reg, self.facts, self.calc, self.policy = reg, facts, calc, policy
         self.M = calc["metrics"]
         self.exceptions, self.outlines, self.peers, self.gate, self.approval = exceptions, outlines, peers, gate, approval
         self.adapter = adapter
         self.narrative_cache = narrative_cache if narrative_cache is not None else {}
+        self.listing = listing or {}
         self.guard_hits: list[dict] = []
+        self.ai_status: dict = {"state": "off", "detail": ""}
 
     # ---------------------------------------------------------------- helpers
     def fv(self, k):
@@ -91,6 +97,7 @@ class NoteBuilder:
     def build(self) -> dict:
         la = self.reg.periods.aliases()["LA"]
         ls = self.reg.periods.aliases()["LS"]
+        self._ai_prefetch()
         secs = [self.s_exec(la, ls), self.s_company(), self.s_issue(), self.s_objects(), self.s_fin(), self.s_strengths(),
                 self.s_risks(la), self.s_valuation(la, ls), self.s_anchor(), self.s_compliance(), self.s_exceptions(), self.s_reco()]
         titles = {s["id"]: s for s in self.reg.icnote["sections"]}
@@ -107,7 +114,7 @@ class NoteBuilder:
         cnf = next((x for x in self.exceptions if x["id"].startswith("CNF-ISSUE") and x["state"] == "resolved"), None)
         size = self.mdisp("issue_size_cr")
         lines = [{"kind": "system", "text": (
-            f"{issuer} ({self.reg.board.upper()}, {', '.join(self.reg.case.get('exchanges', []))}) is offering {self.fdisp('offer_shares')} equity shares "
+            f"{issuer} ({self.reg.board.upper()}, {', '.join(self._exchanges())}) is offering {self.fdisp('offer_shares')} equity shares "
             f"({str(self.fv('offer_type') or 'offer type not available').lower()}). At the cap price of {self.fdisp('price_band_high')} the issue is "
             f"{size}{' (reviewer-confirmed)' if cnf else ''} and the post-issue market capitalisation {self.mdisp('mcap_cr')}."),
             "refs": [{"type": "field", "key": "offer_shares"}, {"type": "metric", "key": "issue_size_cr"}, {"type": "metric", "key": "mcap_cr"}]}]
@@ -150,8 +157,28 @@ class NoteBuilder:
                 ("Offer as % of post-issue equity", "m", "offer_pct_equity"), ("Anchor bidding date", "f", "anchor_bid_date"), ("Bid/offer opens", "f", "bid_open"),
                 ("Bid/offer closes", "f", "bid_close"), ("Book running lead managers", "f", "brlms"), ("Registrar", "f", "registrar")]
         lines = [self.fact_line(l, k) if t == "f" else self.calc_line(l, k) for l, t, k in rows]
-        lines.append({"kind": "fact", "label": "Exchanges / board", "text": f"{', '.join(self.reg.case.get('exchanges', []))} · {self.reg.board.upper()}", "refs": [{"type": "case", "source": "case configuration"}]})
+        lines.append(self._exchanges_line())
         return {"id": "issue", "lines": lines}
+
+    def _exchanges(self) -> list[str]:
+        return list(self.listing.get("exchanges") or []) if self.listing.get("status") == "ok" else list(self.reg.case.get("exchanges", []))
+
+    def _exchanges_line(self) -> dict:
+        board = self.reg.board.upper()
+        L = self.listing
+        if L.get("status") != "ok":
+            return {"kind": "fact", "label": "Exchanges / board", "text": f"{', '.join(self.reg.case.get('exchanges', []))} · {board} (case configuration; "
+                    "the RHP listing statement was not found)", "refs": [{"type": "case", "source": "case configuration"}]}
+        notes = []
+        cfg = {x.upper() for x in self.reg.case.get("exchanges", [])}
+        if cfg and cfg != {x.upper() for x in L["exchanges"]}:
+            notes.append(f"case configuration lists {', '.join(sorted(cfg))}")
+        if L.get("board_hint") and L["board_hint"] != self.reg.board:
+            notes.append(f"the RHP wording suggests {L['board_hint'].upper()}")
+        return {"kind": "fact", "label": "Exchanges / board",
+                "text": f"{', '.join(L['exchanges'])} (RHP listing statement) · {board} (case configuration)" + (f" · check: {'; '.join(notes)}" if notes else ""),
+                "refs": [{"type": "field", "key": "listing", "pdf_page": L.get("pdf_page"), "rhp_page": L.get("rhp_page"), "excerpt": L.get("excerpt")},
+                         {"type": "case", "source": "case configuration (board)"}]}
 
     def s_objects(self):
         ot = str(self.fv("offer_type") or "")
@@ -266,20 +293,111 @@ class NoteBuilder:
         return {"id": "recommendation", "lines": lines}
 
     # ---------------------------------------------------------------- AI narrative
-    def _ai(self, section: str, instruction: str) -> dict | None:
+    AI_SECTIONS = {
+        "exec_summary": "Write one short paragraph (max 90 words) summarising the issuer, the offer and the most important financial trend for a bank's Investment Committee. Do not recommend.",
+        "financials": "Write one short paragraph (max 100 words) of financial commentary on growth, margins, leverage and cash flow for an Investment Committee. Use only the facts given. Do not recommend.",
+        "risks": "Write one short paragraph (max 90 words) on the key risks visible in these numbers and signals for an Investment Committee. Do not recommend.",
+    }
+    SYSTEM = "You write neutral, factual credit-committee prose. You never recommend investing or not investing."
+
+    def _egress_classes(self) -> list[str]:
+        return list((self.reg.sources.get("llm_egress") or {}).get(getattr(self.adapter, "locality", "external"), []))
+
+    def _doc_confidentiality(self) -> str:
+        return next((d.get("confidentiality", "public") for d in self.reg.case.get("documents", []) if d.get("id") == "rhp"), "public")
+
+    def _bank_derived(self, mid: str, seen: set | None = None) -> bool:
+        """True if a metric depends, directly or through other metrics, on a bank input or a policy parameter."""
+        seen = seen if seen is not None else set()
+        if mid in seen:
+            return False
+        seen.add(mid)
+        m = self.M.get(mid) or {}
+        if m.get("category") == "limits":
+            return True
+        for i in m.get("inputs", []):
+            k = i.get("kind")
+            if k in ("input", "policy") or str(i.get("name", "")).startswith("pol_"):
+                return True
+            if k == "metric" and self._bank_derived(i["name"], seen):
+                return True
+        return False
+
+    def _ai_payload(self) -> str:
+        """Only public-document data (RHP fields, public market snapshots) and metrics computed from them.
+        Bank inputs, policy parameters and anything derived from them never leave in a prompt."""
+        facts = {k: str(f["value"]) for k, f in self.facts.items()
+                 if f.get("kind") in ("field", "override", "snapshot") and f.get("value") is not None}
+        mets = {k: m["value_display"] for k, m in self.M.items() if m.get("value") is not None and not self._bank_derived(k)}
+        sig = [s["text"] for s in self.calc["signals"] if s["fired"] and not any(self._bank_derived(r) for r in s.get("refs", []) if r in self.M)]
+        return (f"Use ONLY these verified facts (₹ mn unless the key ends in _cr) and computed metrics. Do not introduce any other number. "
+                f"Return JSON {{\"paragraph\": \"...\"}}.\nFACTS: {json.dumps(facts, ensure_ascii=False)}\nMETRICS: {json.dumps(mets, ensure_ascii=False)}"
+                f"\nSIGNALS: {json.dumps(sig, ensure_ascii=False)}")
+
+    def _ai_prefetch(self):
+        """Requests the AI paragraphs concurrently, inside a time budget (IPOLENS_LLM_NARRATIVE_DEADLINE_S;
+        12 s by default when jobs run inline on a serverless host), and only if egress rules allow it."""
+        if not self.adapter or "_status" in self.narrative_cache:
+            if "_status" in self.narrative_cache:
+                self.ai_status = self.narrative_cache["_status"]
+            return
+        conf = self._doc_confidentiality()
+        if conf not in self._egress_classes():
+            self.ai_status = {"state": "skipped", "detail": f"AI narrative not requested: a {getattr(self.adapter, 'locality', 'external')} model "
+                              f"may not receive '{conf}' documents (config/sources.yaml llm_egress)"}
+            self.narrative_cache["_status"] = self.ai_status
+            for sec in self.AI_SECTIONS:
+                self.narrative_cache[sec] = None
+            return
+        payload = self._ai_payload()
+        env = os.environ.get("IPOLENS_LLM_NARRATIVE_DEADLINE_S")
+        budget = float(env) if env else (12.0 if os.environ.get("IPOLENS_SYNC_JOBS") == "1" else 0.0)
+        workers = max(1, min(len(self.AI_SECTIONS), getattr(self.adapter, "max_concurrency", 1)))
+        t0 = time.time()
+        if budget:
+            self.adapter.deadline = t0 + budget
+
+        def call(sec):
+            try:
+                r = self.adapter.complete_json(self.SYSTEM, self.AI_SECTIONS[sec] + "\n" + payload, purpose=f"narrative:{sec}")
+                return sec, str(r.get("paragraph", "")).strip(), None
+            except Exception as e:      # narrative is optional: the note stands without it
+                return sec, None, f"{type(e).__name__}: {str(e)[:160]}"
+        errors = []
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="narrative")
+        futs = [pool.submit(call, sec) for sec in self.AI_SECTIONS]
+        try:
+            for fut in as_completed(futs, timeout=budget or None):
+                sec, text, err = fut.result()
+                self.narrative_cache[sec] = {"text": text, "error": err}
+                if err:
+                    errors.append(f"{sec}: {err}")
+        except FuturesTimeout:
+            pass
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+            self.adapter.deadline = None
+        for sec in self.AI_SECTIONS:
+            if sec not in self.narrative_cache:
+                self.narrative_cache[sec] = {"text": None, "error": f"no answer within the {budget:.0f} s budget"}
+                errors.append(f"{sec}: timed out")
+        self.ai_status = ({"state": "degraded", "detail": "AI narrative unavailable for " + "; ".join(errors)} if errors
+                          else {"state": "ok", "detail": ""})
+        self.narrative_cache["_status"] = self.ai_status
+
+    def _ai(self, section: str, instruction: str | None = None) -> dict | None:
         if not self.adapter:
             return None
-        facts = {k: (str(f["value"]) if f.get("value") is not None else None) for k, f in self.facts.items() if f.get("kind") in ("field", "override", "snapshot") and f.get("value") is not None}
-        mets = {k: m["value_display"] for k, m in self.M.items() if m.get("value") is not None}
-        sig = [s["text"] for s in self.calc["signals"] if s["fired"]]
-        user = (f"{instruction}\nUse ONLY these verified facts (₹ mn unless the key ends in _cr) and computed metrics. Do not introduce any other number. "
-                f"Return JSON {{\"paragraph\": \"...\"}}.\nFACTS: {json.dumps(facts, ensure_ascii=False)}\nMETRICS: {json.dumps(mets, ensure_ascii=False)}\nSIGNALS: {json.dumps(sig, ensure_ascii=False)}")
-        try:
-            r = self.adapter.complete_json("You write neutral, factual credit-committee prose. You never recommend investing or not investing.", user, purpose=f"narrative:{section}")
-            text = str(r.get("paragraph", "")).strip()
-        except Exception as e:  # narrative is optional: the note stands without it
-            return {"kind": "system", "text": f"AI narrative unavailable ({type(e).__name__}); template text only.", "refs": []}
-        allowed = allowed_numbers([f.get("value") for f in self.facts.values()] + [m.get("value") for m in self.M.values()])
+        if section not in self.narrative_cache:
+            self._ai_prefetch()
+        got = self.narrative_cache.get(section)
+        if got is None:
+            return None                 # narrative skipped by the egress rules
+        if got.get("error") or not got.get("text"):
+            return {"kind": "system", "text": f"AI narrative unavailable ({(got.get('error') or 'empty answer').split(':')[0]}); template text only.", "refs": []}
+        text = got["text"]
+        allowed = allowed_numbers([(f.get("value"), f.get("unit")) for f in self.facts.values() if f.get("verified")] +
+                                  [(m.get("value"), m.get("unit")) for m in self.M.values() if m.get("status") in ("ok", "flagged", "reviewer_override")])
         bad = unsupported_numbers(text, allowed)
         if bad:
             self.guard_hits.append({"section": section, "numbers": bad})

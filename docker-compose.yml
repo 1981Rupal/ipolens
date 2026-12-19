@@ -1,5 +1,6 @@
 # Laptop / pilot stack. `docker compose up` = app + PostgreSQL.
 # `docker compose --profile onprem-llm up` adds an Ollama model server inside the same network.
+# Nightly audit check: `docker compose exec app python -m ipolens.store.db verify` (exit code 1 = problem).
 services:
   db:
     image: postgres:16-alpine
@@ -17,6 +18,11 @@ services:
     environment:
       IPOLENS_ENV: ${IPOLENS_ENV:-development}
       IPOLENS_SECRET: ${IPOLENS_SECRET:?set IPOLENS_SECRET in .env}
+      # optional: makes the audit chain an HMAC chain (keep the key outside the database host)
+      IPOLENS_AUDIT_KEY: ${IPOLENS_AUDIT_KEY:-}
+      # token = demo sign-in (dev only); behind oauth2-proxy or the bank's SSO gateway set IPOLENS_AUTH=proxy
+      IPOLENS_AUTH: ${IPOLENS_AUTH:-token}
+      IPOLENS_TRUSTED_PROXIES: ${IPOLENS_TRUSTED_PROXIES:-}
       IPOLENS_DB_URL: postgresql+psycopg://ipolens:${POSTGRES_PASSWORD:-ipolens-dev-only}@db:5432/ipolens
       IPOLENS_LLM_PROVIDER: ${IPOLENS_LLM_PROVIDER:-none}
       IPOLENS_LLM_MODEL: ${IPOLENS_LLM_MODEL:-qwen3.5:4b}

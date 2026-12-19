@@ -173,6 +173,15 @@ def _expand(items: list[dict], pc: PeriodContext, consts: dict) -> tuple[list[di
     return ok, na
 
 
+def _outlines(base: dict, case_over: dict | None) -> dict:
+    """Outline specs from fields.yaml, with per-case overrides from case.yaml `outlines:` (section headings
+    such as the industry chapter's market section differ from one RHP to the next)."""
+    out = copy.deepcopy(base or {})
+    for k, v in (case_over or {}).items():
+        out[k] = {**out.get(k, {}), **(v or {})}
+    return out
+
+
 def file_hash(paths: list[Path]) -> str:
     h = hashlib.sha256()
     for p in sorted(paths):
@@ -213,7 +222,7 @@ def load_registry(case_id_or_dir: str | Path, policy_override: str | None = None
     reg = Registry(
         case=case, case_dir=case_dir, periods=pc,
         fields=_expand_fields(fields_cfg["fields"], pc), groups=fields_cfg.get("groups", {}),
-        tables=fields_cfg.get("tables", {}), outlines=fields_cfg.get("outlines", {}),
+        tables=fields_cfg.get("tables", {}), outlines=_outlines(fields_cfg.get("outlines", {}), case.get("outlines")),
         peer_tables=fields_cfg.get("peer_tables", {}),
         constants=consts, metrics=metrics, metrics_na=metrics_na, tie_outs=tie_outs,
         cross_source=cross, signals=signals, policy=policy, sources=sources, security=security,

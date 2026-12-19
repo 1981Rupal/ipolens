@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import sys
 import time
 from fractions import Fraction
 from pathlib import Path
@@ -23,8 +24,7 @@ from ..core.numbers import values_equal
 from ..extract.llm.adapters import adapter_from_env
 from ..ingest.pdf import ingest_pdf
 from ..pipeline import compute, extract
-from ..validate.evidence import excerpt_on_page
-from ..core.numbers import value_in_text
+from ..validate.evidence import excerpt_on_page, value_evidenced
 
 REPORTS = ROOT / "reports"
 
@@ -57,8 +57,10 @@ def independent_metrics(gold: dict, snaps: dict) -> dict[str, Fraction]:
 
 
 def run(case: str, reader: str, provider: str | None = None) -> dict:
+    t_ingest = time.time()
     reg = load_registry(case)
     doc = ingest_pdf(reg.case_dir / "rhp.pdf", doc_id="rhp")
+    ingest_s = time.time() - t_ingest
     gold_path = reg.case_dir / reg.case.get("gold", "gold.json")
     gold = {g["key"]: g for g in json.loads(gold_path.read_text(encoding="utf-8"))} if gold_path.exists() else {}
     adapter = adapter_from_env(provider) if reader in ("llm", "pattern+llm") else None
@@ -72,10 +74,10 @@ def run(case: str, reader: str, provider: str | None = None) -> dict:
         f = F.get(k)
         v = f.get("value") if f else None
         rows.append({"key": k, "critical": bool(g.get("critical")), "gold": g["value"], "got": v,
-                     "value_ok": f is not None and values_equal(v, g["value"], g["unit"]),
+                     "value_ok": f is not None and values_equal(v, g["value"], g["unit"], (reg.fields.get(k) or {}).get("list")),
                      "page_ok": bool(f) and f.get("pdf_page") == g.get("pdf_page"),
                      "evidence_ok": bool(f) and v is not None and bool(excerpt_on_page(f.get("excerpt", ""), doc.text(f.get("pdf_page") or 0)))
-                                    and value_in_text(v, f["unit"], f.get("excerpt", "")),
+                                    and value_evidenced(f),
                      "status": f["status"] if f else "absent"})
     n = len(rows)
     crit = [r for r in rows if r["critical"]]
@@ -111,7 +113,8 @@ def run(case: str, reader: str, provider: str | None = None) -> dict:
                         "end_to_end_vs_gold_pct": pct(e2e_ok, len(e2e)), "metrics_computed": s["metrics_computed"], "metrics_total": s["metrics_total"]},
         "tie_outs": s["tie_outs"], "note_sections_populated_pct": s["sections_populated_pct"],
         "policy": s["policy"], "open_exceptions": s["exceptions_open"],
-        "time_to_first_draft_s": round(elapsed, 2), "timings_ms": snap["timings"],
+        "time_to_first_draft_s": round(elapsed, 2), "time_end_to_end_s": round(elapsed + ingest_s, 2), "ingest_s": round(ingest_s, 2),
+        "timings_ms": snap["timings"], "llm_status": snap.get("llm_status"),
         "llm_calls": ex.get("llm_calls", []),
         "gates": {}}
     e, c = card["extraction"], card["calculation"]
@@ -143,9 +146,13 @@ def to_md(c: dict) -> str:
              f"| Metrics computed | {k['metrics_computed']}/{k['metrics_total']} | |",
              f"| Tie-outs | {c['tie_outs']} | |",
              f"| IC note sections populated | {c['note_sections_populated_pct']}% | ≥90% {yes(c['gates']['sections_90'])} |",
-             f"| Machine time to first draft | {c['time_to_first_draft_s']} s"
+             f"| Machine time to first draft (extraction + compute, document already ingested) | {c['time_to_first_draft_s']} s"
              + (f" (+ {round(sum(x.get('ms', 0) for x in c['llm_calls']) / 1000, 1)} s model time in {len(c['llm_calls'])} LLM calls as first measured; this run served {sum(1 for x in c['llm_calls'] if x.get('cached'))} from the prompt cache)" if c.get("llm_calls") else "") + " | |",
-             f"| Open exceptions for the reviewer | {c['open_exceptions']} | |", ""]
+             f"| End to end including PDF ingestion ({c.get('ingest_s')} s) | {c.get('time_end_to_end_s')} s | |",
+             f"| Open exceptions for the reviewer | {c['open_exceptions']} | |"]
+    if c.get("llm_status") and c["llm_status"].get("state") != "off":
+        lines += [f"| LLM status | {c['llm_status']['state']}{': ' + c['llm_status']['detail'] if c['llm_status'].get('detail') else ''} | |"]
+    lines += [""]
     if e["wrong_values"]:
         lines += ["## Wrong values", "", "| Field | Got | Gold |", "|---|---|---|"] + [f"| {r['key']} | {r['got']} | {r['gold']} |" for r in e["wrong_values"]] + [""]
     if k.get("not_computed"):
@@ -163,6 +170,8 @@ def main():
     ap.add_argument("--reader", default="pattern", choices=["pattern", "llm", "pattern+llm"])
     ap.add_argument("--provider", default=None)
     a = ap.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")       # Windows consoles and pipes default to cp1252
     card = run(a.case, a.reader, a.provider)
     print(to_md(card))
 

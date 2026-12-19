@@ -22,6 +22,8 @@ from .calc.engine import CalcEngine, Fact
 from .core.config import Registry, dumps, registry_summary
 from .core.numbers import DEC_CTX, jsonable, to_decimal, values_equal
 from .extract.consensus import gold_reader, merge
+from .extract.listing import read_listing
+from .extract.llm.adapters import LLMError
 from .extract.llm_reader import LLMReader
 from .extract.pattern import PatternReader
 from .ingest.outline import read_outline
@@ -30,7 +32,7 @@ from .ingest.router import BM25Router
 from .narrative.note import NoteBuilder
 from .policy.engine import PolicyEngine, conclusion_gate
 from .review.exceptions import build_exceptions
-from .validate.evidence import check_snapshots, validate_fields
+from .validate.evidence import check_snapshots, parse_ts, validate_fields
 
 MODES = ("pattern", "pattern+llm", "llm", "gold")
 
@@ -49,6 +51,7 @@ def extract(reg: Registry, doc: DocumentIndex, mode: str = "pattern", adapter=No
     readers: dict[str, dict] = {}
     peers: list = []
     llm_log: list = []
+    llm_status = {"state": "off", "detail": ""}
     if mode == "gold":
         readers["gold"] = gold_reader(reg, doc)
         pr = PatternReader(reg, doc, router)
@@ -65,15 +68,23 @@ def extract(reg: Registry, doc: DocumentIndex, mode: str = "pattern", adapter=No
             raise ValueError("an LLM adapter is required for this mode")
         t = time.time()
         lr = LLMReader(reg, doc, adapter, router)
-        readers["llm"] = lr.read(progress=progress)
+        try:
+            readers["llm"] = lr.read(progress=progress)
+            llm_status = lr.status
+        except LLMError as e:
+            if mode == "llm":
+                raise                       # nothing to fall back on
+            llm_status = {"state": "degraded", "detail": f"LLM reader not used: {e}"[:600]}
         llm_log = lr.log
         timings["llm_reader_ms"] = int((time.time() - t) * 1000)
     t = time.time()
     outlines = {k: read_outline(doc, spec) for k, spec in reg.outlines.items()}
     timings["outline_reader_ms"] = int((time.time() - t) * 1000)
+    listing = read_listing(doc)
     merged = merge(readers)
     timings["extract_total_ms"] = int((time.time() - t0) * 1000)
     return {"mode": mode, "model": getattr(adapter, "name", None), "readers": readers, "merged": merged, "outlines": outlines,
+            "listing": listing, "llm_status": llm_status,
             "peers": peers, "llm_log": llm_log, "llm_calls": getattr(adapter, "calls", []), "timings": timings,
             "document": doc.record.__dict__, "registry": registry_summary(reg), "at": now_utc().isoformat(timespec="seconds")}
 
@@ -196,7 +207,8 @@ def _compute(reg, doc, extraction, decisions, *, version, at, adapter) -> dict:
         meta = cat.get(key, {"label": key, "unit": "", "kind": "default"})
         snaps.append({"key": key, "label": meta["label"], "value": v.get("value"), "unit": meta["unit"], "kind": meta["kind"], "tier": int(v.get("tier", 5)),
                       "source": f"{v.get('source', 'reviewer entry')} (entered by {ov['actor']})", "url": v.get("url"), "retrieved_at": v.get("retrieved_at")})
-    snapshots = check_snapshots(reg, snaps, at)
+    as_of, as_of_basis = appraisal_as_of(reg, at)
+    snapshots = check_snapshots(reg, snaps, at, as_of)
     inputs = {k: {"value": v, "source": "case configuration"} for k, v in (reg.case.get("bank_inputs") or {}).items()}
     inputs.update(D["inputs"])
 
@@ -235,13 +247,22 @@ def _compute(reg, doc, extraction, decisions, *, version, at, adapter) -> dict:
 
     # ---- M6: note (AI narrative only if an adapter is configured)
     final = D["final"]
-    nb = NoteBuilder(reg, facts, calc, policy, X, extraction.get("outlines", {}), extraction.get("peers", []), gate, None, adapter=adapter)
+    narr: dict = {}                     # AI paragraphs are requested once per version, even if the note is rebuilt
+    listing = extraction.get("listing")
+    nb = NoteBuilder(reg, facts, calc, policy, X, extraction.get("outlines", {}), extraction.get("peers", []), gate, None,
+                     adapter=adapter, narrative_cache=narr, listing=listing)
     note = nb.build()
     if note["guard"]:
         X = exceptions_with(note["guard"])
         gate = conclusion_gate(X, policy)
-        nb = NoteBuilder(reg, facts, calc, policy, X, extraction.get("outlines", {}), extraction.get("peers", []), gate, None, adapter=adapter)
+        nb = NoteBuilder(reg, facts, calc, policy, X, extraction.get("outlines", {}), extraction.get("peers", []), gate, None,
+                         adapter=adapter, narrative_cache=narr, listing=listing)
         note = nb.build()
+    llm_status = dict(extraction.get("llm_status") or {"state": "off" if extraction["mode"] in ("pattern", "gold") else "ok", "detail": ""})
+    if nb.ai_status.get("state") == "degraded":
+        llm_status["state"] = "degraded"
+        llm_status["detail"] = "; ".join(x for x in (llm_status.get("detail"), nb.ai_status["detail"]) if x)
+    llm_status["narrative"] = nb.ai_status
 
     # ---- approvals are content-addressed: valid only while the section is unchanged
     body_fp = hashlib.sha256("".join(s["fingerprint"] for s in note["sections"] if s["id"] != "recommendation").encode()).hexdigest()[:16]
@@ -261,13 +282,15 @@ def _compute(reg, doc, extraction, decisions, *, version, at, adapter) -> dict:
         approval = dict(final)
         approval["valid"] = final.get("note_fingerprint") == body_fp
         if approval["valid"]:
+            fv = final.get("value") or {}
             nb2 = NoteBuilder(reg, facts, calc, policy, X, extraction.get("outlines", {}), extraction.get("peers", []), gate,
-                              {"recommendation": final["value"].get("recommendation"), "amount": final["value"].get("amount"),
-                               "conditions": final["value"].get("conditions"), "actor": final["actor"], "at": final["at"], "note_fingerprint": body_fp})
+                              {"recommendation": fv.get("recommendation"), "amount": fv.get("amount"),
+                               "conditions": fv.get("conditions"), "actor": final["actor"], "at": final["at"], "note_fingerprint": body_fp})
             reco = nb2.s_reco()
             for s in note["sections"]:
                 if s["id"] == "recommendation":
                     s["lines"] = reco["lines"]
+            note["decision"] = decision_block(final, policy, gate, body_fp)
 
     # ---- summary
     fl = list(fields.values())
@@ -311,9 +334,39 @@ def _compute(reg, doc, extraction, decisions, *, version, at, adapter) -> dict:
         "note": note, "note_fingerprint": body_fp, "approval": approval, "peers": extraction.get("peers", []),
         "outlines": extraction.get("outlines", {}), "summary": summary, "timings": timings,
         "decision_count": len(decisions), "llm_log": extraction.get("llm_log", []),
+        "llm_status": llm_status, "as_of": as_of.isoformat(timespec="seconds"), "as_of_basis": as_of_basis,
+        "listing": listing,
     }
     snap["snapshot_sha256"] = hashlib.sha256(dumps({k: v for k, v in snap.items() if k not in ("computed_at", "timings")}).encode()).hexdigest()
     return snap
+
+
+def appraisal_as_of(reg: Registry, at: dt.datetime) -> tuple[dt.datetime, str]:
+    """The date the appraisal is made 'as of'. case.yaml `appraisal_as_of` pins it (a reproducible demo or
+    a back-dated review); otherwise it is the run time. Snapshot staleness is measured at this date."""
+    v = reg.case.get("appraisal_as_of")
+    if v:
+        ts, _ = parse_ts(v if isinstance(v, (str, dt.date)) else str(v))
+        if ts is not None:
+            return ts, "case.yaml appraisal_as_of"
+    return at, "run time"
+
+
+def decision_block(final: dict, policy: dict, gate: dict, body_fp: str) -> dict:
+    """What was decided, shown first in the note once the approval is valid."""
+    fv = final.get("value") or {}
+    tally: dict[str, int] = {}
+    for r in policy["rules"]:
+        tally[r["status"]] = tally.get(r["status"], 0) + 1
+    ltally: dict[str, int] = {}
+    for l in policy["limits"]:
+        ltally[l["status"]] = ltally.get(l["status"], 0) + 1
+    return {"outcome": fv.get("outcome"), "recommendation": fv.get("recommendation"), "amount": fv.get("amount"),
+            "conditions": fv.get("conditions"), "deviation_ref": fv.get("deviation_ref") or final.get("deviation_ref"),
+            "approver": final.get("actor"), "role": final.get("role"), "at": final.get("at"),
+            "policy_tally": tally, "limits_tally": ltally, "breaches": list(gate.get("breaches") or []),
+            "policy_version": policy.get("version"), "draft_policy": bool(gate.get("draft_policy")),
+            "note_fingerprint": body_fp}
 
 
 def _gold_score(reg: Registry, fields: dict) -> dict | None:
@@ -325,7 +378,7 @@ def _gold_score(reg: Registry, fields: dict) -> dict | None:
     for g in gold:
         f = fields.get(g["key"])
         val = f.get("value") if f else None
-        ok = f is not None and values_equal(val, g["value"], g.get("unit", "text"))
+        ok = f is not None and values_equal(val, g["value"], g.get("unit", "text"), (reg.fields.get(g["key"]) or {}).get("list"))
         rows.append({"key": g["key"], "critical": bool(g.get("critical")), "match": ok,
                      "page_match": bool(f) and f.get("pdf_page") == g.get("pdf_page")})
     n = len(rows)

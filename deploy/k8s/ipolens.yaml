@@ -1,30 +1,73 @@
-# Reference manifests for the bank's private Kubernetes / OpenShift cluster.
-# Secrets (IPOLENS_SECRET, DB URL) come from the bank's vault via an ExternalSecret; never from Git.
+# Reference manifests for the bank's private Kubernetes / OpenShift cluster. Not applied to a real cluster by the team:
+# review names, hosts and CIDRs with the platform team. Secrets come from the bank's vault (e.g. an ExternalSecret that
+# materialises the two Secrets below); nothing secret is in Git.
+#
+# Sign-in: an oauth2-proxy sidecar authenticates against the bank's IdP (Azure AD / ADFS / Keycloak, OIDC) and forwards
+# X-Forwarded-User / X-Forwarded-Groups to the app on 127.0.0.1. The app runs with IPOLENS_AUTH=proxy and trusts those
+# headers only from 127.0.0.1/32 (the sidecar), so a request that reaches port 8000 any other way gets no identity.
+# IdP groups map to roles in config/idp.yaml.
+#
+# Required Secrets (keys):
+#   ipolens-secrets:      IPOLENS_SECRET (>= 32 random chars), IPOLENS_AUDIT_KEY (HMAC key of the audit chain),
+#                         IPOLENS_DB_URL (postgresql+psycopg://user:***@host:5432/ipolens)
+#   ipolens-oauth2-proxy: client-id, client-secret, cookie-secret (32 random bytes, base64)
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: ipolens, labels: {app: ipolens}}
 spec:
-  replicas: 2
+  replicas: 2            # safe: the audit chain, version numbers and per-case work are serialised in PostgreSQL
   selector: {matchLabels: {app: ipolens}}
   template:
     metadata: {labels: {app: ipolens}}
     spec:
       securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://login.bank.internal/realms/ipolens      # the bank's IdP issuer
+            - --oidc-groups-claim=groups
+            - --scope=openid profile email groups
+            - --email-domain=*
+            - --upstream=http://127.0.0.1:8000/
+            - --http-address=0.0.0.0:4180
+            - --reverse-proxy=true
+            - --pass-user-headers=true            # sets X-Forwarded-User, X-Forwarded-Groups, X-Forwarded-Preferred-Username
+            - --skip-auth-strip-headers=true      # client-supplied copies of those headers are removed
+            - --skip-auth-route=GET=^/api/health$
+            - --skip-provider-button=true
+            - --cookie-secure=true
+            - --cookie-samesite=strict
+          env:
+            - {name: OAUTH2_PROXY_CLIENT_ID, valueFrom: {secretKeyRef: {name: ipolens-oauth2-proxy, key: client-id}}}
+            - {name: OAUTH2_PROXY_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: ipolens-oauth2-proxy, key: client-secret}}}
+            - {name: OAUTH2_PROXY_COOKIE_SECRET, valueFrom: {secretKeyRef: {name: ipolens-oauth2-proxy, key: cookie-secret}}}
+          ports: [{containerPort: 4180, name: http}]
+          readinessProbe: {httpGet: {path: /ping, port: 4180}, periodSeconds: 10}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
         - name: app
           image: registry.bank.internal/ipolens:1.0.0
           ports: [{containerPort: 8000}]
-          envFrom: [{secretRef: {name: ipolens-secrets}}]
           env:
             - {name: IPOLENS_ENV, value: production}
+            - {name: IPOLENS_AUTH, value: proxy}
+            - {name: IPOLENS_TRUSTED_PROXIES, value: 127.0.0.1/32}
+            - {name: IPOLENS_SECRET, valueFrom: {secretKeyRef: {name: ipolens-secrets, key: IPOLENS_SECRET}}}
+            - {name: IPOLENS_AUDIT_KEY, valueFrom: {secretKeyRef: {name: ipolens-secrets, key: IPOLENS_AUDIT_KEY}}}
+            - {name: IPOLENS_DB_URL, valueFrom: {secretKeyRef: {name: ipolens-secrets, key: IPOLENS_DB_URL}}}
             - {name: IPOLENS_LLM_PROVIDER, value: vllm}
             - {name: IPOLENS_LLM_BASE_URL, value: http://llm.ipolens.svc:8000/v1}
             - {name: IPOLENS_LLM_LOCALITY, value: on_premise}
-          readinessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 10}
-          livenessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 30}
+          # probes hit the app directly (no sign-in needed for /api/health)
+          readinessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 10, timeoutSeconds: 5}
+          livenessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 30, timeoutSeconds: 5, failureThreshold: 4}
           resources: {requests: {cpu: "500m", memory: 1Gi}, limits: {cpu: "2", memory: 4Gi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: var, mountPath: /app/var}, {name: tmp, mountPath: /tmp}]
+          # Optional: ship policy/metric/field YAML without a new image by mounting a reviewed, versioned ConfigMap and
+          # setting IPOLENS_CONFIG_DIR=/app/config-live (restart the pods after a change; see docs/DEPLOYMENT.md).
       volumes:
         - {name: var, persistentVolumeClaim: {claimName: ipolens-objects}}
         - {name: tmp, emptyDir: {}}
@@ -32,9 +75,37 @@ spec:
 apiVersion: v1
 kind: Service
 metadata: {name: ipolens}
-spec: {selector: {app: ipolens}, ports: [{port: 80, targetPort: 8000}]}
+spec: {selector: {app: ipolens}, ports: [{port: 80, targetPort: 4180, name: http}]}   # only the authenticating proxy is exposed
 ---
-# Default-deny egress: the app may talk only to its database and the in-cluster model server.
+# Nightly integrity check: walks the audit hash chain and re-hashes every stored version. A non-zero exit fails the Job,
+# which the bank's monitoring alerts on. It also marks jobs left running by a crashed pod as interrupted.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: ipolens-audit-verify}
+spec:
+  schedule: "30 1 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata: {labels: {app: ipolens-ops}}
+        spec:
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: verify
+              image: registry.bank.internal/ipolens:1.0.0
+              command: ["sh", "-c", "python -m ipolens.store.db reap 3600 && python -m ipolens.store.db verify"]
+              env:
+                - {name: IPOLENS_AUDIT_KEY, valueFrom: {secretKeyRef: {name: ipolens-secrets, key: IPOLENS_AUDIT_KEY}}}
+                - {name: IPOLENS_DB_URL, valueFrom: {secretKeyRef: {name: ipolens-secrets, key: IPOLENS_DB_URL}}}
+                - {name: IPOLENS_OBJECT_DIR, value: /tmp/objects}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: tmp, mountPath: /tmp}]
+          volumes: [{name: tmp, emptyDir: {}}]
+---
+# Default-deny egress: the app may talk only to its database, the in-cluster model server, DNS and the IdP (proxy only).
 # Nothing in the appraisal path can reach the internet, so no document text can leave the bank.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -42,12 +113,29 @@ metadata: {name: ipolens-egress}
 spec:
   podSelector: {matchLabels: {app: ipolens}}
   policyTypes: [Egress, Ingress]
-  ingress: [{from: [{namespaceSelector: {matchLabels: {name: ingress}}}]}]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {name: ingress}}}]
+      ports: [{port: 4180}]
   egress:
     - to: [{podSelector: {matchLabels: {app: postgres}}}]
       ports: [{port: 5432}]
     - to: [{podSelector: {matchLabels: {app: llm}}}]
       ports: [{port: 8000}]
+    - to: [{ipBlock: {cidr: 10.0.0.10/32}}]      # the bank IdP (replace with its address); used by oauth2-proxy
+      ports: [{port: 443}]
+    - to: [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: ipolens-ops-egress}
+spec:
+  podSelector: {matchLabels: {app: ipolens-ops}}
+  policyTypes: [Egress, Ingress]
+  ingress: []
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+      ports: [{port: 5432}]
     - to: [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
       ports: [{port: 53, protocol: UDP}]
 ---

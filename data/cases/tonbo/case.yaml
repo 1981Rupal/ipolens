@@ -17,6 +17,16 @@ periods:
   - {id: FY24,   type: annual, months: 12, end: 2024-03-31, column: 4, header: ["2024"]}
 
 snapshots: snapshots.yaml
+
+# The date this appraisal is made "as of". Snapshot staleness is measured at this date, not at the
+# wall-clock time, so the reference case does not decay after its snapshots' 30-day window.
+# Remove it (or set a new date and refresh the snapshots) for a live appraisal.
+appraisal_as_of: 2026-12-08
+
+# Per-case outline overrides (config/fields.yaml holds the defaults). The Tonbo industry chapter opens
+# with global GDP; the market the issuer sells into is section 5, "India Defence and Security" (PDF p.185).
+outlines:
+  industry_overview: {after: "India Defence and Security"}
 gold: gold.json
 
 # Bank-side inputs for this appraisal. `null` means not yet supplied: dependent checks stay pending.
