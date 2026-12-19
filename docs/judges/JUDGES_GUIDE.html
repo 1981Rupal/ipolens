@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>IPOLens · Judges' guide · AUreka UC2</title>
+<style>
+@page{size:A4;margin:16mm 15mm 16mm 15mm}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Calibri,Arial,sans-serif;color:#2a2230;font-size:10.4pt;line-height:1.45;margin:0}
+h1{font-size:25pt;color:#5b1f5b;margin:0 0 4px}
+h2{font-size:15pt;color:#5b1f5b;margin:20px 0 6px;page-break-after:avoid;border-bottom:2px solid #eadcea;padding-bottom:3px}
+h3{font-size:11.5pt;color:#8a3324;margin:12px 0 4px;page-break-after:avoid}
+p{margin:4px 0 7px}
+.k{font-size:8.5pt;letter-spacing:.14em;text-transform:uppercase;color:#b4472f;font-weight:700}
+.lead{font-size:12pt;color:#3c2f44}
+.muted{color:#6d6273}
+.foot{font-size:8.5pt;color:#7a7080}
+table{border-collapse:collapse;width:100%;margin:6px 0 10px;font-size:9.4pt;page-break-inside:avoid}
+th{background:#5b1f5b;color:#fff;text-align:left;padding:4px 6px;font-weight:600}
+td{border-bottom:1px solid #e6dde8;padding:4px 6px;vertical-align:top}
+tr:nth-child(even) td{background:#faf6fa}
+.ok{color:#1d7a46;font-weight:700}
+.warn{color:#b4472f;font-weight:700}
+code{font-family:Consolas,monospace;font-size:8.8pt;background:#f3eef4;padding:0 3px;border-radius:3px}
+ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.card{border-radius:10px;padding:8px 10px;background:#fbeee9}
+.card b{display:block;font-size:17pt;color:#5b1f5b}
+.card.g{background:#e7f4ec}.card.g b{color:#1d7a46}
+.box{border:1px solid #d9c9db;border-radius:10px;padding:8px 10px;margin:8px 0;page-break-inside:avoid}
+.box.lilac{background:#f6eff7}
+.flow{display:flex;align-items:stretch;gap:0;margin:8px 0;page-break-inside:avoid}
+.flow .n{flex:1;border-radius:8px;padding:6px 7px;font-size:8.6pt;line-height:1.3}
+.flow .n b{display:block;font-size:9.4pt;margin-bottom:2px}
+.flow .a{width:16px;display:flex;align-items:center;justify-content:center;color:#8c7a90;font-weight:700}
+.code{background:#e7f4ec;border:1px solid #b9dcc6}
+.ai{background:#fbeee9;border:1px solid #efc6b8}
+.hu{background:#efe6f5;border:1px solid #d3bfe0}
+.st{background:#f1f1f4;border:1px solid #d6d6de}
+.layers{display:grid;grid-template-columns:150px 1fr;gap:5px;margin:8px 0;page-break-inside:avoid}
+.layers .l{font-weight:700;color:#5b1f5b;font-size:9pt;padding:6px;background:#f6eff7;border-radius:6px}
+.layers .r{display:flex;gap:5px;flex-wrap:wrap}
+.layers .r span{border-radius:6px;padding:5px 7px;font-size:8.7pt}
+.lanes{display:grid;grid-template-columns:105px repeat(5,1fr);gap:4px;font-size:8.5pt;margin:8px 0;page-break-inside:avoid}
+.lanes div{padding:5px 6px;border-radius:6px}
+.lanes .h{font-weight:700;color:#fff;background:#5b1f5b}
+.lanes .who{font-weight:700;background:#f6eff7;color:#5b1f5b}
+.legend span{display:inline-block;padding:1px 7px;border-radius:5px;margin-right:6px;font-size:8.5pt}
+.pb{page-break-before:always}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+</style></head><body>
+
+<div class="k">AUreka · AU Small Finance Bank · Use Case 2 · Prototype phase · Judges' guide</div>
+<h1>IPOLens</h1>
+<p class="lead">An evidence-first platform that turns a 554-page Red Herring Prospectus (RHP) into a reviewed IC note and IPO Investment Working, with every number traced to its page. <b>AI reads and drafts. Code computes and checks. People decide.</b></p>
+<p class="foot">Concept for AU SFB · not an official AU product · decision support only · Rupal's Team · 20 Dec 2026 · MIT licence</p>
+
+<div class="cards">
+<div class="card g"><b>100%</b>mandatory fields correct (56/56), bar ≥95%</div>
+<div class="card g"><b>100%</b>formula accuracy, 60/60 metrics, 14/14 tie-outs</div>
+<div class="card g"><b>100%</b>fields verified verbatim on the cited page</div>
+<div class="card"><b>~2 s</b>machine time to a first draft of the Working and IC note</div>
+</div>
+<p class="muted">Measured on the Tonbo Imaging RHP against 91 hand-labelled values, with the deterministic code reader. This reader uses no AI model and no API key, and it is the default. Scorecards: <code>reports/</code>. Reproduce: <code>python -m ipolens.eval.harness --reader pattern</code>.</p>
+
+<table>
+<tr><th style="width:24%">Where to look</th><th>Link</th><th style="width:36%">What you can check</th></tr>
+<tr><td>Live demo (no install)</td><td>https://ipolens-platform.vercel.app</td><td>One-click sign-in as analyst, reviewer, approver, auditor or observer (demo users)</td></tr>
+<tr><td>Source code</td><td>https://github.com/1981Rupal/ipolens</td><td>Code, configuration, tests, scorecards, Docker and Kubernetes files</td></tr>
+<tr><td>Demo video (7 min)</td><td>Release <code>v1.0-round3</code> in the repository</td><td>Every feature, mapped to the evaluation criteria</td></tr>
+<tr><td>Deck</td><td><code>docs/IPOLens_AUreka_Round3.pptx</code> / <code>.pdf</code></td><td>16 slides, Round 3 template</td></tr>
+</table>
+
+<h3>Verify our claims in five minutes</h3>
+<ul>
+<li>Sign in as <b>analyst</b>, open <i>Tonbo Imaging</i>, choose <i>Deterministic reader</i> and press <b>Run</b>. In seconds you see 91/91 verified, 60 metrics, 14/14 tie-outs, and the conclusion <b>withheld</b> until people resolve the exceptions.</li>
+<li>Open <i>Extracted fields</i> and click any page link. The real RHP page opens with the value boxed, the stored excerpt and the checks that verified it.</li>
+<li>Open <i>Exceptions</i>. The issue size is ₹852.18 Cr (from the RHP) against ₹852.09 Cr (from a public snapshot). The system does not choose, explains that the gap equals the employee discount, and asks a person.</li>
+<li>Choose <i>Code + LLM (recorded on-prem run)</i> and run again. This shows the two-reader consensus and the fields the model could not confirm.</li>
+<li>Sign in as <b>auditor</b>, open <i>Audit &amp; versions</i> and verify the hash chain.</li>
+</ul>
+
+<h2>1. What IPOLens automates, and what stays with people</h2>
+<p>The problem statement describes a week of manual work between the price band and the bid. IPOLens automates the reading, reconciling, arithmetic, checking and drafting. It hands people only the decisions, each with its evidence.</p>
+<table>
+<tr><th style="width:21%">Step (problem statement task)</th><th style="width:27%">Today, by hand</th><th style="width:34%">IPOLens (automated)</th><th>People still</th></tr>
+<tr><td>1 · Ingest RHP and market data</td><td>Download, skim 554 pages, note versions</td><td>Checksum, version and owner registry; printed-page ↔ PDF-page map; OCR path; snapshots stamped with source, tier and retrieval time; stale data flagged</td><td>Supply bank-internal inputs (CME exposure, limits)</td></tr>
+<tr><td>2 · Extract with citations</td><td>Copy figures into Excel, no page trail</td><td>91 fields with value, unit, period, page and verbatim excerpt; two independent readers; a value counts only if its excerpt is found on the cited page</td><td>Correct or accept the few fields flagged</td></tr>
+<tr><td>3 · Reconcile sources</td><td>Silent picks between RHP, exchange and news</td><td>Source hierarchy, conflict detection with tolerance and explanation; missing, stale and unsupported values become exceptions</td><td>Choose between sources, with a written reason</td></tr>
+<tr><td>4 · Calculate and test policy</td><td>Spreadsheet formulas, manual policy checklist</td><td>60 metrics in exact decimal arithmetic on unrounded inputs; 14 internal tie-outs; 7 Investment Policy checks and 3 limits as versioned policy-as-code; missing input = <i>pending</i>, never <i>pass</i></td><td>Judgement calls (for example "profitable 3 years" with a loss-making stub period)</td></tr>
+<tr><td>5 · Produce outputs</td><td>Re-type into Word and Excel</td><td>Excel Working with live formulas, IC note in Word and PDF, exception report, lineage, audit trail, all from one note model and regenerated on every change</td><td>Approve each note section</td></tr>
+<tr><td>6 · Review and audit</td><td>Email threads, track changes</td><td>Versions and diffs, maker-checker, approvals bound to content fingerprints, append-only hash-chained audit, comments and challenges, masking by clearance</td><td><b>Write the recommendation.</b> The system never does</td></tr>
+</table>
+
+<h2>2. Architecture</h2>
+<p>One Python service (FastAPI) runs a seven-stage pipeline over a case. Stages coloured green are deterministic code, orange stages use AI under guard, and purple stages are human decisions. Everything is driven by versioned YAML configuration, so a new IPO, metric or policy rule is a configuration change.</p>
+<p class="legend"><span class="code">deterministic code</span><span class="ai">AI, guarded</span><span class="hu">human decision</span><span class="st">storage</span></p>
+<div class="flow">
+<div class="n code"><b>M1 Ingest</b>PyMuPDF text and layout, page map, outline, OCR (Tesseract) for image pages, snapshot registry</div><div class="a">→</div>
+<div class="n ai"><b>M2 Read</b>Code reader (tables, labels, periods) + optional LLM reader on routed pages; consensus</div><div class="a">→</div>
+<div class="n code"><b>M3 Validate</b>Verbatim evidence on page, units and periods, source conflicts, staleness</div><div class="a">→</div>
+<div class="n code"><b>M4 Calculate</b>Decimal engine, 60 metrics with lineage, 14 tie-outs</div><div class="a">→</div>
+<div class="n code"><b>M5 Policy</b>7 checks + 3 limits, headroom, max bid, breaches, conclusion gate</div><div class="a">→</div>
+<div class="n ai"><b>M6 Draft</b>IC note from templates; optional AI narrative passes a number guard</div><div class="a">→</div>
+<div class="n hu"><b>M7 Review</b>Exceptions, judgements, section approval, final approval</div>
+</div>
+
+<div class="layers">
+<div class="l">People</div><div class="r"><span class="hu">Analyst (maker)</span><span class="hu">Reviewer</span><span class="hu">Approver (checker)</span><span class="hu">Auditor</span><span class="hu">Observer (internal clearance)</span></div>
+<div class="l">Workbench (web/)</div><div class="r"><span class="st">Vanilla JS, no build step; keyboard and screen-reader accessible; evidence viewer; tabs for exceptions, fields, calculations, policy, IC note, outputs, audit, pipeline</span></div>
+<div class="l">API (FastAPI)</div><div class="r"><span class="st">Auth (demo users or trusted-proxy SSO) · RBAC on every route · cases · runs and jobs · decisions · sections · approval · challenges · inputs · comments · page images · exports · audit verify</span></div>
+<div class="l">Engine (ipolens/)</div><div class="r"><span class="code">ingest/</span><span class="ai">extract/ (pattern, llm_reader, consensus, llm adapters)</span><span class="code">validate/</span><span class="code">calc/</span><span class="code">policy/</span><span class="ai">narrative/ (note, guard)</span><span class="code">outputs/</span><span class="hu">review/</span><span class="code">security/</span></div>
+<div class="l">Configuration</div><div class="r"><span class="st">fields.yaml · metrics.yaml · checks.yaml · sources.yaml · ic_note.yaml · policy/AU-IP-DEMO-2026.1.yaml · security.yaml · idp.yaml</span></div>
+<div class="l">Storage</div><div class="r"><span class="st">PostgreSQL (or SQLite): versions, extractions, decisions, append-only audit (triggers block UPDATE/DELETE) · object store for PDFs and page images</span></div>
+<div class="l">Models</div><div class="r"><span class="ai">On-prem Ollama (default, qwen3.5:4b tested) · hosted adapters (Gemini, OpenAI-compatible) behind an egress guard · replay of a recorded on-prem run</span></div>
+</div>
+
+<h3>Deployment views</h3>
+<div class="two">
+<div class="box"><b>Inside the bank (target)</b><ul>
+<li>Docker image (with Tesseract OCR); <code>docker compose up</code> with PostgreSQL</li>
+<li>Kubernetes manifest with probes, a non-root user, a read-only root filesystem and a default-deny egress NetworkPolicy</li>
+<li>Local LLM by default, so no RHP text or bank data leaves the network</li>
+<li>SSO through the bank's authenticating proxy (<code>IPOLENS_AUTH=proxy</code>, AD groups → roles in <code>idp.yaml</code>)</li></ul></div>
+<div class="box"><b>Public demo (now) and Finale (plan)</b><ul>
+<li>Now: Vercel serverless (Mumbai, bom1) with Neon PostgreSQL, so demo history persists across restarts</li>
+<li>Finale: AWS Mumbai (ap-south-1), with one container service, RDS PostgreSQL, S3 for documents and Bedrock on demand, within the sandbox budget</li>
+<li>The same image and configuration run in every environment</li></ul></div>
+</div>
+
+<h2 class="pb">3. Workflows</h2>
+<h3>3.1 Appraisal cycle (who does what)</h3>
+<div class="lanes">
+<div class="h">Role</div><div class="h">Run</div><div class="h">Resolve</div><div class="h">Judge</div><div class="h">Approve sections</div><div class="h">Decide</div>
+<div class="who">System</div><div class="code">Ingest, read, validate, calculate, test policy, draft v1. Conclusion withheld</div><div class="code">Each decision creates a new version and regenerates outputs</div><div class="code">Breaches raised as their own exceptions (BR-)</div><div class="code">Approvals bound to section fingerprints; a change reopens the section</div><div class="code">Gate: ready only when nothing is open and all sections are approved</div>
+<div class="who">Analyst</div><div class="hu">Presses Run</div><div class="hu">Chooses sources, corrects fields, supplies bank inputs, with reasons</div><div class="st">Cannot record judgements</div><div class="st">Cannot approve sections</div><div class="st">Cannot approve</div>
+<div class="who">Reviewer</div><div class="st">May re-run</div><div class="hu">Challenges any field; acknowledges breaches</div><div class="hu">Records pass / conditional / fail on judgement checks</div><div class="hu">Approves each section</div><div class="st">Cannot approve</div>
+<div class="who">Approver</div><div class="st">—</div><div class="st">—</div><div class="st">—</div><div class="st">—</div><div class="hu">Writes the recommendation; the amount must equal the tested amount; maker-checker</div>
+<div class="who">Auditor</div><div class="st">—</div><div class="st">—</div><div class="st">—</div><div class="st">—</div><div class="hu">Verifies the hash chain; exports the audit trail</div>
+</div>
+
+<h3>3.2 Exception lifecycle</h3>
+<div class="flow">
+<div class="n code"><b>Raised</b>conflict · missing · stale · reader disagreement · tie-out fail · policy input missing · judgement · breach · OCR · policy version</div><div class="a">→</div>
+<div class="n st"><b>Open</b>blocks the conclusion; shows the permission it needs (<code>requires</code>) and what it blocks</div><div class="a">→</div>
+<div class="n hu"><b>Decision</b>choose · correct · accept · supply input · set outcome · acknowledge; a reason of at least 10 characters is mandatory</div><div class="a">→</div>
+<div class="n code"><b>New version</b>recomputed end to end; diff available; audit event chained</div><div class="a">→</div>
+<div class="n st"><b>Resolved</b>shown in the IC note's exception register with who, when and why</div>
+</div>
+
+<h3>3.3 Two-reader consensus (the AI path)</h3>
+<div class="flow">
+<div class="n code"><b>Route</b>outline finds the ~27 relevant pages out of 554</div><div class="a">→</div>
+<div class="n ai"><b>Mask and ask</b>PAN, Aadhaar, e-mail, phone and DIN masked; strict JSON schema; prompt hash cached</div><div class="a">→</div>
+<div class="n code"><b>Prove</b>the excerpt must be found on the cited page, with the value inside it</div><div class="a">→</div>
+<div class="n code"><b>Compare</b>agree → high confidence · only one found → kept, flagged · disagree → field locked</div><div class="a">→</div>
+<div class="n hu"><b>Person</b>chooses on locked fields; the model never wins by default</div>
+</div>
+
+<h3>3.4 Change and re-run</h3>
+<p>Every decision, input or re-run produces an immutable version. Section approvals are bound to a fingerprint of the section's content. If any input changes, only the affected sections reopen. The final approval is bound to the note fingerprint and to the amount the policy was tested at. Diffs between any two versions are one click away.</p>
+
+<h2>4. AI design and model risk</h2>
+<table>
+<tr><th style="width:26%">Principle</th><th>How it is enforced</th></tr>
+<tr><td>AI never does arithmetic</td><td>All metrics come from the Decimal engine (<code>calc/</code>). The narrative guard rejects any AI sentence containing a number that is not in the computed set (numbers are matched on token boundaries).</td></tr>
+<tr><td>AI never decides</td><td>The recommendation section is <code>human_only</code>. Judgement checks need the reviewer's permission. Model output can only create or confirm a field, never resolve an exception.</td></tr>
+<tr><td>Evidence or it does not count</td><td>A value is verified only if its excerpt is found verbatim on the cited page. This also blunts prompt injection: an injected value still has to appear on the page.</td></tr>
+<tr><td>Data stays in the bank</td><td>The local model is the default. An egress guard sends only public RHP text to any hosted model. Bank inputs and policy-derived figures are never sent.</td></tr>
+<tr><td>Degradation is visible</td><td><code>llm_status</code> (off / ok / degraded / failed) is shown on every version and output; a failed model never fails silently.</td></tr>
+<tr><td>Model validation</td><td>The evaluation harness scores every reader against the gold set. Prompts, model names and configuration hashes are recorded per run. Recorded answers allow an exact replay (<code>--provider replay</code>).</td></tr>
+</table>
+
+<h2>5. Calculations and policy</h2>
+<div class="two"><div>
+<p><b>60 metrics</b> in 10 categories (issue, growth, margins, leverage, returns, working capital, cash, valuation, anchor, limits). Each carries its formula, inputs, input pages and period. Division by zero, negative denominators and non-comparable periods (for example a quarter against a year) are flagged, not hidden.</p>
+<p><b>14 tie-outs</b> make the RHP check itself: income lines add up, the balance sheet balances, EPS × shares ≈ PAT, computed RoNW = disclosed RoNW, peer averages match the stated average, anchor allocation price = cap price.</p>
+</div><div>
+<table>
+<tr><th>Investment Policy (versioned file)</th></tr>
+<tr><td>Credit rating BBB− (stable) or better</td></tr>
+<tr><td>Post-issue market cap ≥ ₹2,000 Cr</td></tr>
+<tr><td>Profitable in each of the preceding 3 years (judgement)</td></tr>
+<tr><td>Post-issue free float ≥ 10%</td></tr>
+<tr><td>Bank holding &lt; 1% of post-issue capital → max bid</td></tr>
+<tr><td>Industry/group allotment ≤ ₹50 Cr</td></tr>
+<tr><td>5% stop-loss from acquisition price</td></tr>
+<tr><td>Limits: single issuer · annual IPO · overall CME (utilisation and headroom)</td></tr>
+</table></div></div>
+<p>The policy file has a status and effective dates. An unapproved policy version withholds the conclusion and stamps "draft policy" on every output. Thresholds follow the problem statement; clause numbers are placeholders until AU's own policy is mapped, and the system raises that itself (exception PVER).</p>
+
+<h2 class="pb">6. Outputs</h2>
+<table>
+<tr><th style="width:24%">Output</th><th>Content</th></tr>
+<tr><td>IPO Investment Working (Excel)</td><td>Inputs with pages, live formulas over named cells, a parity column against the engine, policy and limits sheets, exceptions. Text that starts with = + − @ is escaped (formula-injection guard).</td></tr>
+<tr><td>IC note (Word and PDF)</td><td>11 sections: executive summary, company and industry, issue details, objects, financial analysis, strengths, risks, valuation, anchor assessment, policy compliance and limits, exceptions and decisions, plus the recommendation written by the approver. Every line is labelled <b>Fact</b> (with page), <b>Calc</b>, <b>System</b>, <b>AI</b> or <b>Human</b>.</td></tr>
+<tr><td>Exception report (CSV)</td><td>Every exception with state, decision, reason, person and time</td></tr>
+<tr><td>Lineage and snapshot (JSON)</td><td>Field → page → excerpt → metric → check, for re-performance by audit</td></tr>
+<tr><td>Audit trail (CSV and JSON)</td><td>Field, source file, PDF page, RHP page, original value, revised value, exception type, person, time, hash</td></tr>
+</table>
+
+<h2>7. Security, governance and compliance</h2>
+<table>
+<tr><th style="width:15%">Role</th><th style="width:14%">Clearance</th><th>Can</th></tr>
+<tr><td>Analyst</td><td>confidential</td><td>create and run cases, resolve exceptions, enter bank inputs, comment, export</td></tr>
+<tr><td>Reviewer</td><td>confidential</td><td>run, resolve, record judgements, acknowledge breaches, challenge fields, approve sections</td></tr>
+<tr><td>Approver</td><td>restricted</td><td>final approval and recommendation (maker-checker), acknowledge breaches, restricted inputs</td></tr>
+<tr><td>Auditor</td><td>restricted</td><td>read, verify the audit chain, export</td></tr>
+<tr><td>Observer</td><td>internal</td><td>read and export; bank exposures and limits are masked everywhere, by data lineage</td></tr>
+</table>
+<ul>
+<li><b>Tamper evidence:</b> database triggers block UPDATE and DELETE on audit, decisions, versions and extractions. Each audit event is hash-chained; with <code>IPOLENS_AUDIT_KEY</code> held in a vault the chain is an HMAC, so even a DBA who drops the triggers cannot recompute it. Verification re-hashes every stored version.</li>
+<li><b>Sign-in:</b> trusted-proxy SSO mode for AD/OIDC, accepted only from configured proxy addresses; a login throttle; signed short-lived tokens.</li>
+<li><b>Hardening:</b> strict Content-Security-Policy, no third-party scripts, a non-root container, a read-only filesystem, a default-deny egress NetworkPolicy, and cross-process case locks.</li>
+</ul>
+<table>
+<tr><th style="width:38%">Regulation or guidance (to be confirmed by AU Compliance)</th><th>How IPOLens addresses it</th></tr>
+<tr><td>RBI, Responsible Adoption of AI in the Financial Sector, 2026</td><td>Human involvement at every decision; an AI inventory per run (model, pages, prompt hashes); monitoring through the harness; third-party models are optional and guarded</td></tr>
+<tr><td>RBI, Regulatory Principles for Model Risk Management, 2026</td><td>Independent second reader; measured accuracy against a gold set; versioned configuration; reproducible runs; visible degradation</td></tr>
+<tr><td>RBI (SFB – Managing Risks in Outsourcing) Directions, 2025</td><td>On-prem by default; bank data never sent to a vendor model</td></tr>
+<tr><td>DPDP Act, 2023</td><td>RHP personal data masked before model calls; staff identities in the audit trail kept for record-keeping only</td></tr>
+<tr><td>SEBI ICDR Regulations, 2018</td><td>The reader relies on mandatory ICDR disclosure sections, so one configuration serves many issuers</td></tr>
+</table>
+
+<h2>8. Evaluation</h2>
+<p><b>Method.</b> 91 values in the Tonbo RHP were labelled by hand, each with its page and excerpt (56 are mandatory). The harness compares each reader against this gold set, recomputes every metric independently in exact arithmetic, and checks that each cited excerpt is on its page. Re-run on 19 Dec 2026.</p>
+<table>
+<tr><th>Measure (problem-statement bar)</th><th>Code reader (default, no AI)</th><th>On-prem LLM alone (qwen3.5:4b, laptop)</th><th>Code + LLM</th></tr>
+<tr><td>Mandatory fields correct (≥95%)</td><td class="ok">100% (56/56)</td><td>96.4%</td><td>98.2% (1 disagreement left to a person)</td></tr>
+<tr><td>All 91 fields correct</td><td class="ok">100%</td><td>89.0%</td><td>98.9%</td></tr>
+<tr><td>Evidence verbatim on cited page (100%)</td><td class="ok">100%</td><td>29.7%</td><td>98.9%</td></tr>
+<tr><td>Formula accuracy (100%)</td><td class="ok">100%</td><td>100% (of 10 computable)</td><td class="ok">100%</td></tr>
+<tr><td>Metrics / tie-outs</td><td>60/60 · 14/14</td><td>50/60 · 11 pass, 3 skipped</td><td>60/60 · 14/14</td></tr>
+<tr><td>IC note sections populated (≥90%)</td><td class="ok">100% (11/11)</td><td>100%</td><td>100%</td></tr>
+<tr><td>Machine time to first draft</td><td>~2 s</td><td>+140 s model time (laptop CPU)</td><td>~2 s + 140 s</td></tr>
+<tr><td>Faster than manual (≥60%)</td><td colspan="3" class="warn">Not claimed yet. The cycle-time panel records the time per role from run to approval; a timed pilot against the current process will measure it.</td></tr>
+</table>
+<p><b>Read honestly.</b> The code reader's patterns were written against this RHP, so the Tonbo score proves correctness, not generalisation. Generalisation is proven by labelling a second RHP; adding an IPO needs configuration only (<code>docs/ADDING_AN_IPO.md</code>). The AI reader is the safety net for layouts the patterns have not seen, and the consensus design means its errors are caught rather than published.</p>
+
+<h2 class="pb">9. Feasibility and scalability</h2>
+<table>
+<tr><th style="width:24%">Question</th><th>Answer</th></tr>
+<tr><td>Does it run inside AU?</td><td>Yes. Docker image with OCR (built and verified on PostgreSQL by our review panel: 91/91, OCR on pages 4, 319, 448). Kubernetes manifest included. No internet access needed with the local model.</td></tr>
+<tr><td>Hardware</td><td>The code reader needs no GPU (~2 s per RHP on a laptop). The optional local LLM ran on a laptop CPU in ~140 s; a single modest GPU brings that to well under a minute.</td></tr>
+<tr><td>Throughput</td><td>An IPO is one case; a desk handles a few per week. Jobs run in a worker pool with case locks; multiple containers share PostgreSQL safely (tested multi-process).</td></tr>
+<tr><td>New IPO, new metric, new rule</td><td>YAML configuration with a gold file to prove it, not code. Policy changes are versioned with effective dates.</td></tr>
+<tr><td>Integration</td><td>REST API for every action; exports in the desk's standard formats; audit export for records management; SSO via the bank's proxy.</td></tr>
+<tr><td>Cost</td><td>Open-source stack; no per-page AI cost on the default path. The AI reader sees ~27 routed pages, not 554.</td></tr>
+<tr><td>Quality engineering</td><td>147 automated tests: accuracy, formulas, edge cases, governance rules, tamper detection, exports, authentication, multi-process safety.</td></tr>
+</table>
+
+<h2>10. Productivity and impact</h2>
+<ul>
+<li><b>For the analyst:</b> the first draft of the Working and the IC note exists seconds after the RHP arrives. The work becomes resolving 9 listed exceptions, not reading 554 pages.</li>
+<li><b>For the reviewer:</b> one click from any number to its page; the system has already re-done the arithmetic and the tie-outs; sections are approved independently and reopen only when their content changes.</li>
+<li><b>For the approver and the IC:</b> a decision box with the tested amount, headroom under every limit, and every exception with who decided and why.</li>
+<li><b>For audit and risk:</b> the full lineage, a tamper-evident trail, and re-performable calculations, for every version.</li>
+<li><b>Pilot measures:</b> hours from price band to IC-ready note (target ≥60% less), corrections per note, exceptions per IPO, reviewer time per section, and policy deviations caught before the IC.</li>
+</ul>
+
+<h2>11. What makes IPOLens different</h2>
+<ul>
+<li><b>Two independent readers.</b> A deterministic reader and an AI reader must agree, so model mistakes become exceptions instead of numbers in the note.</li>
+<li><b>Evidence first.</b> A number without a verbatim excerpt on its page does not exist for the system.</li>
+<li><b>The RHP checks itself.</b> 14 internal tie-outs catch extraction and disclosure inconsistencies.</li>
+<li><b>Never silent.</b> No silent pick between sources, no silent pass on a missing input, no silent model failure.</li>
+<li><b>Bank-grade governance built in:</b> maker-checker, fingerprinted approvals, and a hash-chained audit trail, rather than bolted on.</li>
+</ul>
+
+<h2>12. Limits and roadmap</h2>
+<table>
+<tr><th style="width:50%">Known limit today</th><th>Next step</th></tr>
+<tr><td>One hand-labelled IPO (Tonbo)</td><td>Label 3 to 5 more RHPs, including a fresh issue and a bank or NBFC</td></tr>
+<tr><td>Desk-time saving not yet measured</td><td>Timed pilot with the DCM desk on live IPOs, using the cycle-time panel</td></tr>
+<tr><td>Policy clause numbers and CME figures are illustrative</td><td>Map AU's Investment Policy and connect the CME summary feed</td></tr>
+<tr><td>In-process job pool</td><td>A queue (Redis-based) so extraction survives restarts</td></tr>
+<tr><td>Proxy SSO rather than direct OIDC token checks</td><td>Direct OIDC with the bank IdP</td></tr>
+<tr><td>Market snapshots entered with sources, not live feeds</td><td>Connect approved NSE, BSE and SEBI sources</td></tr>
+</table>
+
+<h2>Appendix A · API</h2>
+<p class="muted">All routes require a signed token and check the role's permission.</p>
+<table>
+<tr><th style="width:42%">Route</th><th>Purpose</th></tr>
+<tr><td><code>POST /api/auth/login</code> · <code>GET /api/me</code></td><td>Sign-in and current user</td></tr>
+<tr><td><code>GET/POST /api/cases</code> · <code>GET /api/cases/{id}</code></td><td>List, create and open cases (latest snapshot)</td></tr>
+<tr><td><code>POST /api/cases/{id}/runs</code> · <code>GET /api/jobs/{job}</code></td><td>Start a run (reader, provider) and follow its progress</td></tr>
+<tr><td><code>POST /api/cases/{id}/decisions</code></td><td>Resolve an exception (choose, correct, accept, supply input, set outcome, acknowledge)</td></tr>
+<tr><td><code>POST …/fields/{key}/challenge</code> · <code>POST …/inputs</code> · <code>GET/POST …/comments</code></td><td>Reviewer challenge, bank inputs, comments</td></tr>
+<tr><td><code>POST …/sections/{sid}/approve</code> · <code>POST …/approve</code></td><td>Section approval (fingerprinted) and final approval</td></tr>
+<tr><td><code>GET …/versions/diff</code> · <code>GET …/pages/{n}.png</code></td><td>Diff two versions; render an RHP page with highlights</td></tr>
+<tr><td><code>GET …/export/{kind}</code></td><td>working.xlsx, icnote.docx, icnote.pdf, exceptions.csv, lineage.json, snapshot.json, audit.json, audit.csv</td></tr>
+<tr><td><code>GET …/audit</code> · <code>GET /api/audit/verify</code></td><td>Audit trail and chain verification</td></tr>
+</table>
+
+<h2>Appendix B · Run it yourself</h2>
+<ul>
+<li>Local: <code>pip install -r requirements.txt</code> then <code>uvicorn ipolens.api.app:app --port 8000</code>, and open http://localhost:8000</li>
+<li>With PostgreSQL and OCR: <code>docker compose up --build</code></li>
+<li>Scores: <code>python -m ipolens.eval.harness --reader pattern</code> (or <code>llm</code>, <code>pattern+llm</code>; <code>--provider replay</code> to replay the recorded model)</li>
+<li>Tests: <code>pytest</code> (147)</li>
+<li>Optional AI: <code>IPOLENS_LLM_PROVIDER=ollama</code> (on-prem) or a hosted provider set by the bank</li>
+</ul>
+<p class="foot">Data: the Tonbo Imaging RHP is a public SEBI filing included unmodified for evaluation (see <code>data/cases/tonbo/NOTICE.md</code>). No bank or customer data is used; bank figures in the demo are illustrative.</p>
+</body></html>

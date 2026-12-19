@@ -1,4 +1,5 @@
 # IPOLens · evidence-first IPO appraisal platform
+> **For judges:** [Judges' guide (PDF, 9 pages)](docs/judges/IPOLens_Judges_Guide.pdf): architecture, workflows, AI design, security and compliance, evaluation, feasibility. **Demo video (7 min):** [release v1.0-round3](https://github.com/1981Rupal/ipolens/releases/tag/v1.0-round3).
 
 **AUreka · AU Small Finance Bank · Use Case 2: AI-Powered IPO Note and Investment Working Automation**
 *Concept for AU SFB · not an official AU product · decision support only: IPOLens never makes or executes an investment decision.*
