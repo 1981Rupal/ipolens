@@ -28,6 +28,7 @@ def _collapse(s: str) -> str:
 
 def _norm_label(s: str) -> str:
     s = s.strip().lstrip("-–•·").strip()
+    s = re.sub(r"^\((?:[ivx]{1,4}|[a-h]|\d{1,2})\)\s+", "", s, flags=re.I)   # list numbering: "(ii) Trade receivables"
     s = re.sub(r"\s*(\(\d+\)|\*|#)+\s*$", "", s)
     return re.sub(r"\s+", " ", s).lower()
 
@@ -130,12 +131,14 @@ class PatternReader:
         marker = tdef.get("unit_marker")
         unit_ok, note = True, ""
         if marker:
-            if norm_ws(marker) in norm_ws(page):
+            # one unit, several house styles: "in ₹ million", "₹ in millions", ... (config lists the accepted spellings)
+            markers = [marker] if isinstance(marker, str) else list(marker)
+            if any(norm_ws(m) in norm_ws(page) for m in markers):
                 unit_ok = True
             else:
                 unit_ok = False
                 other = [u for u in ("₹ crore", "₹ in crore", "₹ lakh", "₹ in lakh", "rs. in lakhs") if norm_ws(u) in norm_ws(page)]
-                note = f"expected '{marker}' but page states {other}" if other else f"unit marker '{marker}' not found"
+                note = f"expected '{markers[0]}' but page states {other}" if other else f"unit marker '{markers[0]}' not found"
         return header_ok, unit_ok, note
 
     def _table_field(self, fdef: dict, spec: dict) -> dict:

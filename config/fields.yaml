@@ -22,17 +22,17 @@ tables:
   restated_pl:
     anchor: "Summary of restated consolidated statement of profit and loss"
     unit: INR mn
-    unit_marker: "in ₹ million"
+    unit_marker: ["in ₹ million", "₹ in million"]
     continues: 1
   restated_bs:
     anchor: "Summary of restated consolidated statement of assets and liabilities"
     unit: INR mn
-    unit_marker: "in ₹ million"
+    unit_marker: ["in ₹ million", "₹ in million"]
     continues: 1
   restated_cf:
     anchor: "Summary of restated consolidated statement of cash flows"
     unit: INR mn
-    unit_marker: "in ₹ million"
+    unit_marker: ["in ₹ million", "₹ in million"]
     continues: 1
 
 fields:
@@ -177,7 +177,7 @@ fields:
   - {key: "finance_costs_{p}",  label: "Finance costs {p}",           group: pl, unit: INR mn, critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Finance Costs"}]}
   - {key: "depreciation_{p}",   label: "Depreciation and amortisation {p}", group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Depreciation and Amortisation Expenses"}]}
   - {key: "pbt_{p}",            label: "Restated profit before tax {p}", group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Restated Profit before tax"}]}
-  - {key: "pat_{p}",            label: "Restated profit after tax {p}",  group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Restated Profit for the year, net of Tax", match: prefix}]}
+  - {key: "pat_{p}",            label: "Restated profit after tax {p}",  group: pl, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Restated Profit for the year, net of Tax", match: prefix}, {type: table_row, table: restated_pl, row: "Restated profit for the year", match: prefix}]}
   - {key: "eps_diluted_{p}",    label: "Diluted EPS {p}",             group: pl, unit: INR,    critical: true,  per_period: true, pattern: [{type: table_row, table: restated_pl, row: "Diluted earnings per share", match: prefix}]}
   - {key: "eps_basic_{p}",      label: "Basic EPS {p}",               group: pl, unit: INR,    critical: false, per_period: true, periods: annual, pattern: [{type: table_row, table: restated_pl, row: "Basic earnings per share", match: prefix}]}
 
@@ -191,7 +191,7 @@ fields:
   - {key: "total_liabilities_{p}", label: "Total liabilities {p}",     group: bs, unit: INR mn, critical: false, per_period: true, pattern: [{type: table_row, table: restated_bs, row: "Total Liabilities"}]}
 
   # ---------------- cash flows ----------------
-  - {key: "ocf_{p}", label: "Net cash from operating activities {p}", group: cf, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_cf, row: "Net Cash from Operating Activities", match: prefix}]}
+  - {key: "ocf_{p}", label: "Net cash from operating activities {p}", group: cf, unit: INR mn, critical: true, per_period: true, pattern: [{type: table_row, table: restated_cf, row: "Net Cash from Operating Activities", match: prefix}, {type: table_row, table: restated_cf, row: "Net cash flows generated from", match: prefix}]}
 
   # ---------------- basis for offer price ----------------
   - key: ronw_FY26
