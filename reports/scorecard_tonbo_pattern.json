@@ -3,7 +3,7 @@
  "issuer": "Tonbo Imaging India Limited",
  "reader": "pattern",
  "model": null,
- "at": "2026-12-19T18:09:03+00:00",
+ "at": "2026-12-20T10:01:48+00:00",
  "config": {
   "fields": "fields-2026.12.2",
   "metrics": "metrics-2026.12.1",
@@ -43,22 +43,22 @@
  },
  "note_sections_populated_pct": 100.0,
  "policy": {
-  "manual_review": 1,
-  "monitor": 1,
   "pass": 4,
-  "pending": 1
+  "pending": 1,
+  "manual_review": 1,
+  "monitor": 1
  },
  "open_exceptions": 9,
- "time_to_first_draft_s": 2.23,
- "time_end_to_end_s": 2.34,
- "ingest_s": 0.11,
+ "time_to_first_draft_s": 2.46,
+ "time_end_to_end_s": 2.59,
+ "ingest_s": 0.13,
  "timings_ms": {
   "route_index_ms": 119,
-  "pattern_reader_ms": 50,
-  "outline_reader_ms": 2030,
-  "extract_total_ms": 2200,
-  "compute_ms": 24,
-  "calc_ms": 22
+  "pattern_reader_ms": 57,
+  "outline_reader_ms": 2249,
+  "extract_total_ms": 2426,
+  "compute_ms": 27,
+  "calc_ms": 24
  },
  "llm_status": {
   "state": "off",

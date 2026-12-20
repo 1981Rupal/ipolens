@@ -53,6 +53,7 @@ fields:
     critical: true
     pattern:
       - {type: regex, pages: [1, 2], regex: 'RED HERRING PROSPECTUS\s+Dated\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+      - {type: regex, pages: [1, 2], regex: 'Dated:\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
     llm: "Date of the Red Herring Prospectus (YYYY-MM-DD)"
 
   - key: offer_type
@@ -121,6 +122,7 @@ fields:
     critical: true
     pattern:
       - {type: regex, pages: [1, 2, 3], regex: 'ANCHOR\s+INVESTOR\s+BIDDING\s+DATE\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+      - {type: regex, pages: [1, 2, 3], regex: 'ANCHOR\s+INVESTOR\s+BID/\s?OFFER\s+OPENS\s+AND\s+CLOSES\s+ON\s+[A-Za-z]+,\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})'}
     llm: "Anchor investor bidding date (YYYY-MM-DD)"
 
   - key: bid_open
@@ -129,7 +131,7 @@ fields:
     unit: date
     critical: true
     pattern:
-      - {type: regex, pages: [1, 2, 3], regex: 'BID/OFFER\s+OPENS\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+      - {type: regex, pages: [1, 2, 3], regex: 'BID/\s?OFFER\s+OPENS\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})'}
     llm: "Bid/offer opening date (YYYY-MM-DD)"
 
   - key: bid_close
@@ -138,7 +140,7 @@ fields:
     unit: date
     critical: true
     pattern:
-      - {type: regex, pages: [1, 2, 3], regex: 'BID/OFFER\s+CLOSES\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})'}
+      - {type: regex, pages: [1, 2, 3], regex: 'BID/\s?OFFER\s+CLOSES\s+ON\s*(?:\(\d+\))?\s+[A-Za-z]+,\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})'}
     llm: "Bid/offer closing date (YYYY-MM-DD)"
 
   - key: brlms
@@ -168,6 +170,7 @@ fields:
     critical: false
     pattern:
       - {type: regex, pages: [1, 2], regex: 'OUR\s+PROMOTERS?:\s*([A-Z][A-Z ,.’''-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER', transform: names}
+      - {type: regex, pages: [1, 2], regex: 'PROMOTERS?\s+OF\s+OUR\s+COMPANY\s+(?:IS|ARE)\s+([A-Z][A-Z ,.’''-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER', transform: names}
     llm: "Names of the promoters, semicolon separated"
 
   # ---------------- restated profit and loss (per period) ----------------

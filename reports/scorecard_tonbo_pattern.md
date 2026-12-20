@@ -1,6 +1,6 @@
 # Scorecard · Tonbo Imaging India Limited · reader `pattern`
 
-Measured 2026-12-19T18:09:03+00:00 on document sha256 `85e1fde8bb467bb4…`. Config {"fields": "fields-2026.12.2", "metrics": "metrics-2026.12.1", "checks": "checks-2026.12.2", "policy": "AU-IP-DEMO-2026.1", "sources": "sources-2026.12.2", "icnote": "icnote-2026.12.1"}.
+Measured 2026-12-20T10:01:48+00:00 on document sha256 `85e1fde8bb467bb4…`. Config {"fields": "fields-2026.12.2", "metrics": "metrics-2026.12.1", "checks": "checks-2026.12.2", "policy": "AU-IP-DEMO-2026.1", "sources": "sources-2026.12.2", "icnote": "icnote-2026.12.1"}.
 
 | Measure | Result | Gate |
 |---|---|---|
@@ -15,8 +15,8 @@ Measured 2026-12-19T18:09:03+00:00 on document sha256 `85e1fde8bb467bb4…`. Con
 | Metrics computed | 60/60 | |
 | Tie-outs | {'pass': 14, 'fail': 0, 'skipped': 0, 'not_applicable': 0} | |
 | IC note sections populated | 100.0% | ≥90% ✅ |
-| Machine time to first draft (extraction + compute, document already ingested) | 2.23 s | |
-| End to end including PDF ingestion (0.11 s) | 2.34 s | |
+| Machine time to first draft (extraction + compute, document already ingested) | 2.46 s | |
+| End to end including PDF ingestion (0.13 s) | 2.59 s | |
 | Open exceptions for the reviewer | 9 | |
 
 Note: the gold set covers one IPO (Tonbo Imaging). The deterministic reader's patterns were written against this RHP, so its Tonbo score shows correctness, not generalisation. Generalisation is measured by adding a second labelled RHP.

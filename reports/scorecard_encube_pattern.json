@@ -1,0 +1,104 @@
+{
+ "case": "encube",
+ "issuer": "Encube Ethicals Limited",
+ "reader": "pattern",
+ "model": null,
+ "at": "2026-12-20T10:01:53+00:00",
+ "config": {
+  "fields": "fields-2026.12.2",
+  "metrics": "metrics-2026.12.1",
+  "checks": "checks-2026.12.2",
+  "policy": "AU-IP-DEMO-2026.1",
+  "sources": "sources-2026.12.2",
+  "icnote": "icnote-2026.12.1"
+ },
+ "document_sha256": "600884859f2d96e56e3cfe9a05aaa420daebd982885da308327dc7267e552a8e",
+ "extraction": {
+  "gold_fields": 86,
+  "value_accuracy_pct": 67.44,
+  "critical_fields": 56,
+  "critical_accuracy_pct": 64.29,
+  "page_agreement_with_gold_pct": 67.44,
+  "evidence_valid_pct": 67.44,
+  "verified_pct": 67.44,
+  "wrong_values": [],
+  "missing_values": [
+   "pat_H1FY27",
+   "pat_H1FY26",
+   "pat_FY26",
+   "pat_FY25",
+   "pat_FY24",
+   "eps_diluted_H1FY27",
+   "eps_diluted_H1FY26",
+   "eps_diluted_FY26",
+   "eps_diluted_FY25",
+   "eps_diluted_FY24",
+   "eps_basic_FY26",
+   "eps_basic_FY25",
+   "eps_basic_FY24",
+   "lt_borrowings_H1FY27",
+   "lt_borrowings_H1FY26",
+   "lt_borrowings_FY26",
+   "lt_borrowings_FY25",
+   "lt_borrowings_FY24",
+   "st_borrowings_H1FY27",
+   "st_borrowings_H1FY26",
+   "st_borrowings_FY26",
+   "st_borrowings_FY25",
+   "st_borrowings_FY24",
+   "ocf_H1FY27",
+   "ocf_H1FY26",
+   "ocf_FY26",
+   "ocf_FY25",
+   "ocf_FY24"
+  ]
+ },
+ "calculation": {
+  "checked": 2,
+  "computed": 2,
+  "accuracy_pct": 100.0,
+  "coverage_pct": 100.0,
+  "failures": [],
+  "not_computed": [],
+  "end_to_end_vs_gold_pct": 33.33,
+  "metrics_computed": 24,
+  "metrics_total": 65
+ },
+ "tie_outs": {
+  "pass": 5,
+  "fail": 0,
+  "skipped": 10,
+  "not_applicable": 1
+ },
+ "note_sections_populated_pct": 100.0,
+ "policy": {
+  "pending": 7
+ },
+ "open_exceptions": 103,
+ "time_to_first_draft_s": 4.15,
+ "time_end_to_end_s": 4.28,
+ "ingest_s": 0.13,
+ "timings_ms": {
+  "route_index_ms": 162,
+  "pattern_reader_ms": 81,
+  "outline_reader_ms": 3866,
+  "extract_total_ms": 4111,
+  "compute_ms": 29,
+  "calc_ms": 27
+ },
+ "llm_status": {
+  "state": "off",
+  "detail": "",
+  "narrative": {
+   "state": "off",
+   "detail": ""
+  }
+ },
+ "llm_calls": [],
+ "gates": {
+  "pilot_gate_fields_95": false,
+  "pilot_gate_calc_100": true,
+  "traceability_100": false,
+  "sections_90": true
+ }
+}
