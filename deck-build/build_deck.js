@@ -167,7 +167,7 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
 
   // ================================================================ 5 · key features
   pres.addSection({ title: "Features and architecture" });
-  s = content("Features and architecture", "04 · Key features", "Every task in the problem statement, built and tested on one IPO");
+  s = content("Features and architecture", "04 · Key features", "Every task in the problem statement, tested on two IPOs");
   const feats = [
     [I.file, "Ingestion (Task 1)", "Checksum, type, version, owner, confidentiality; printed-page mapping; OCR path; time-stamped snapshots with staleness checks."],
     [I.eye, "Extraction with citations (Task 2)", "Value, unit, period, page, verbatim excerpt, confidence score and status. Missing fields are flagged, never filled."],
@@ -350,13 +350,13 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
       catAxisLabelColor: "555555", catAxisLabelFontSize: 11, catAxisLabelFontFace: "+mn-lt", showLegend: true, legendPos: "b", legendFontSize: 11, legendFontFace: "+mn-lt",
       showTitle: true, title: "Tonbo RHP, % of fields", titleFontSize: 13, titleColor: H.purple, titleFontFace: "+mn-lt" });
   const sc = [["Evaluation area (weight)", "Target", "Measured"],
-    ["Extraction accuracy (20%)", "≥95% mandatory", "100% (56/56)"], ["Numerical accuracy (20%)", "100%", "100% (13 + 23 checks)"],
+    ["Extraction accuracy (20%)", "≥95% mandatory", "100% (56/56); 2nd RHP 100% with AI"], ["Numerical accuracy (20%)", "100%", "100% (13 + 23 checks)"],
     ["Source traceability (15%)", "100% linked", "100% verbatim on page"], ["Policy compliance (15%)", "all limits tested", "7 checks + 3 limits; gaps raised"],
     ["Output completeness (10%)", "≥90% sections", "100% (11/11)"], ["Productivity (10%)", "≥60% faster", "~2 s machine draft; desk time to be measured in a pilot"],
     ["Usability, auditability (10%)", "correct, approve, regenerate", "all, with diffs and hash chain"]];
   s.addTable(sc.map((r, i) => r.map((c, j) => ({ text: c, options: i === 0 ? { bold: true, color: H.white, fill: { color: H.purple } } : { color: j === 2 ? H.green : H.ink, bold: j === 2 } }))),
     { x: 7.5, y: 1.9, w: 5.2, colW: [2.0, 1.45, 1.75], fontSize: 11, border: { type: "solid", color: H.line, pt: 1 }, rowH: 0.56, valign: "middle", margin: 0.05 });
-  s.addNotes("Left: the three reader configurations on Tonbo. Right: the problem statement's evaluation table with what we measured. Productivity is stated honestly: we measure machine time; the 60% desk-time target is what the pilot must prove.");
+  s.addNotes("Left: the three reader configurations on Tonbo. Right: the problem statement's evaluation table with what we measured. Productivity is stated honestly: we measure machine time; the 60% desk-time target is what the pilot must prove. On a second RHP, Encube Ethicals, the code reader alone got 58 of 86 values right and the rest it reported as missing; with live Gemini as the second reader all 86 were right in both runs. No run on either RHP published a wrong value.");
 
   // ================================================================ 14 · governance
   s = content("Results", "13 · Bank-grade by design", "Security, risk and compliance built into the platform");
@@ -397,9 +397,9 @@ function text(s, t, o) { s.addText(t, Object.assign({ isTextBox: true, margin: 0
     text(s, d, { x, y: 4.7, w: 3.85, h: 0.9, fontSize: 13, color: H.ink });
   });
   card(s, 0.6, 5.75, 12.1, 0.95, "F4F1F3", "limits");
-  text(s, "Honest limits: one hand-labelled IPO so far (the code reader's patterns were written on Tonbo), bank policy clause numbers are placeholders the system flags, and desk-time savings need the pilot. A second labelled RHP is config-only work.",
+  text(s, "Honest limits: two labelled IPOs so far. On the second, the code reader alone read two-thirds of the values (none wrong) and the AI reader the rest, for a person to confirm. Bank policy clause numbers are placeholders the system flags, and desk-time savings need the pilot.",
     { x: 0.85, y: 5.85, w: 11.6, h: 0.8, fontSize: 13, color: H.ink });
-  s.addNotes("We are explicit about what is proven and what is not. The next proof point is a second RHP, which needs only configuration and a gold file.");
+  s.addNotes("We are explicit about what is proven and what is not. The next proof points are more RHPs, including a bank or NBFC, each of which needs only configuration and an answer set.");
 
   // ================================================================ 16 · close
   s = pres.addSlide({ masterName: "DARK", sectionTitle: "Impact and next steps" });

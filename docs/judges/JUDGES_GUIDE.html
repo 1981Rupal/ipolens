@@ -58,7 +58,7 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <div class="card g"><b>100%</b>fields verified verbatim on the cited page</div>
 <div class="card"><b>~2 s</b>machine time to a first draft of the Working and IC note</div>
 </div>
-<p class="muted">Measured on the Tonbo Imaging RHP against 91 hand-labelled values, with the deterministic code reader. This reader uses no AI model and no API key, and it is the default. Scorecards: <code>reports/</code>. Reproduce: <code>python -m ipolens.eval.harness --reader pattern</code>.</p>
+<p class="muted">Measured on the Tonbo Imaging RHP against 91 hand-labelled values, with the deterministic code reader. This reader uses no AI model and no API key, and it is the default. Scorecards: <code>reports/</code>. Reproduce: <code>python -m ipolens.eval.harness --reader pattern</code>. A second RHP (Encube Ethicals, 570 pages) is in section 8: no wrong value from either reader, and 100% with live Gemini as the second reader.</p>
 
 <table>
 <tr><th style="width:24%">Where to look</th><th>Link</th><th style="width:36%">What you can check</th></tr>
@@ -74,6 +74,7 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <li>Open <i>Extracted fields</i> and click any page link. The real RHP page opens with the value boxed, the stored excerpt and the checks that verified it.</li>
 <li>Open <i>Exceptions</i>. The issue size is ₹852.18 Cr (from the RHP) against ₹852.09 Cr (from a public snapshot). The system does not choose, explains that the gap equals the employee discount, and asks a person.</li>
 <li>Choose <i>Code + LLM (recorded on-prem run)</i> and run again. This shows the two-reader consensus and the fields the model could not confirm.</li>
+<li>Open <i>Encube Ethicals</i>, a second RHP added after the build. The code reader verifies 58 values and lists the rest as missing instead of guessing. Choose <i>Code + LLM, two readers (live: gemini)</i> and run (about 40 s): the AI fills the gaps, and every value only one reader found waits in review.</li>
 <li>Sign in as <b>auditor</b>, open <i>Audit &amp; versions</i> and verify the hash chain.</li>
 </ul>
 
@@ -163,7 +164,7 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <tr><td>AI never does arithmetic</td><td>All metrics come from the Decimal engine (<code>calc/</code>). The narrative guard rejects any AI sentence containing a number that is not in the computed set (numbers are matched on token boundaries).</td></tr>
 <tr><td>AI never decides</td><td>The recommendation section is <code>human_only</code>. Judgement checks need the reviewer's permission. Model output can only create or confirm a field, never resolve an exception.</td></tr>
 <tr><td>Evidence or it does not count</td><td>A value is verified only if its excerpt is found verbatim on the cited page. This also blunts prompt injection: an injected value still has to appear on the page.</td></tr>
-<tr><td>Data stays in the bank</td><td>The local model is the default. An egress guard sends only public RHP text to any hosted model. Bank inputs and policy-derived figures are never sent.</td></tr>
+<tr><td>Data stays in the bank</td><td>The local model is the default. An egress guard sends only public RHP text to any hosted model. Bank inputs and policy-derived figures are never sent. The public demo uses Gemini only because it holds public filings.</td></tr>
 <tr><td>Degradation is visible</td><td><code>llm_status</code> (off / ok / degraded / failed) is shown on every version and output; a failed model never fails silently.</td></tr>
 <tr><td>Model validation</td><td>The evaluation harness scores every reader against the gold set. Prompts, model names and configuration hashes are recorded per run. Recorded answers allow an exact replay (<code>--provider replay</code>).</td></tr>
 </table>
@@ -232,7 +233,17 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <tr><td>Machine time to first draft</td><td>~2 s</td><td>+140 s model time (laptop CPU)</td><td>~2 s + 140 s</td></tr>
 <tr><td>Faster than manual (≥60%)</td><td colspan="3" class="warn">Not claimed yet. The cycle-time panel records the time per role from run to approval; a timed pilot against the current process will measure it.</td></tr>
 </table>
-<p><b>Read honestly.</b> The code reader's patterns were written against this RHP, so the Tonbo score proves correctness, not generalisation. Generalisation is proven by labelling a second RHP; adding an IPO needs configuration only (<code>docs/ADDING_AN_IPO.md</code>). The AI reader is the safety net for layouts the patterns have not seen, and the consensus design means its errors are caught rather than published.</p>
+<p><b>Read honestly.</b> The code reader's patterns were written against Tonbo, so its 100% there proves correctness, not generalisation. That is what the second RHP is for.</p>
+<p><b>Second RHP: Encube Ethicals (570 pages, 28 Nov 2026).</b> Added after the build, with an answer set of 86 values copied from the RHP (56 mandatory). Live Gemini (<code>gemini-2.5-flash</code>) ran on the public demo on 20 Dec 2026.</p>
+<table>
+<tr><th>Measure</th><th>Code reader</th><th>Code + Gemini (live)</th></tr>
+<tr><td>Mandatory fields correct</td><td>64.3% (36/56)</td><td class="ok">100% (56/56), both runs</td></tr>
+<tr><td>All 86 values correct</td><td>67.4% (58/86)</td><td class="ok">100% (86/86)</td></tr>
+<tr><td>Wrong values</td><td class="ok">0</td><td class="ok">0</td></tr>
+<tr><td>Verified with no human touch</td><td>58</td><td>56; 30 more correct values wait in review (one reader only)</td></tr>
+<tr><td>Time</td><td>4 s (laptop)</td><td>30–40 s (live demo)</td></tr>
+</table>
+<p>The code reader verified 3 values on its first Encube run. Three general fixes followed: the unit label "₹ in million", list numbering such as "(ii) Trade receivables", and common cover-page wording. Tonbo stayed at 100% after each. What the code reader still cannot read, it reports as missing; the AI fills it, and a person confirms it. On Tonbo, three live Gemini runs scored 98.2%, 100% and 98.2% on mandatory fields: the credit-rating wording disagreed twice and was left to the reviewer. <b>No run on either RHP published a wrong value.</b> The tie-outs also caught a local model taking "total current liabilities" as total liabilities on Encube. Details: <code>reports/live_gemini_2026-12-20.md</code>.</p>
 
 <h2 class="pb">9. Feasibility and scalability</h2>
 <table>
@@ -267,7 +278,7 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <h2>12. Limits and roadmap</h2>
 <table>
 <tr><th style="width:50%">Known limit today</th><th>Next step</th></tr>
-<tr><td>One hand-labelled IPO (Tonbo)</td><td>Label 3 to 5 more RHPs, including a fresh issue and a bank or NBFC</td></tr>
+<tr><td>Two labelled IPOs (Tonbo, Encube); the code reader alone reads about two-thirds of a new RHP</td><td>Label 3 to 5 more RHPs, including a bank or NBFC, and add their layouts as configuration</td></tr>
 <tr><td>Desk-time saving not yet measured</td><td>Timed pilot with the DCM desk on live IPOs, using the cycle-time panel</td></tr>
 <tr><td>Policy clause numbers and CME figures are illustrative</td><td>Map AU's Investment Policy and connect the CME summary feed</td></tr>
 <tr><td>In-process job pool</td><td>A queue (Redis-based) so extraction survives restarts</td></tr>
@@ -298,5 +309,5 @@ ul{margin:3px 0 8px 18px;padding:0}li{margin:1px 0}
 <li>Tests: <code>pytest</code> (147)</li>
 <li>Optional AI: <code>IPOLENS_LLM_PROVIDER=ollama</code> (on-prem) or a hosted provider set by the bank</li>
 </ul>
-<p class="foot">Data: the Tonbo Imaging RHP is a public SEBI filing included unmodified for evaluation (see <code>data/cases/tonbo/NOTICE.md</code>). No bank or customer data is used; bank figures in the demo are illustrative.</p>
+<p class="foot">Data: the Tonbo Imaging and Encube Ethicals RHPs are public SEBI filings included unmodified for evaluation (see each case's <code>NOTICE.md</code>). No bank or customer data is used; bank figures in the demo are illustrative.</p>
 </body></html>

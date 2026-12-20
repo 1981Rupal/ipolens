@@ -1,5 +1,5 @@
 # IPOLens · evidence-first IPO appraisal platform
-> **For judges:** [Judges' guide (PDF, 9 pages)](docs/judges/IPOLens_Judges_Guide.pdf): architecture, workflows, AI design, security and compliance, evaluation, feasibility. **Demo video (7 min):** [release v1.0-round3](https://github.com/1981Rupal/ipolens/releases/tag/v1.0-round3).
+> **For judges:** [Judges' guide (PDF, 10 pages)](docs/judges/IPOLens_Judges_Guide.pdf): architecture, workflows, AI design, security and compliance, evaluation, feasibility. **Demo video (7 min):** [release v1.0-round3](https://github.com/1981Rupal/ipolens/releases/tag/v1.0-round3).
 
 **AUreka · AU Small Finance Bank · Use Case 2: AI-Powered IPO Note and Investment Working Automation**
 *Concept for AU SFB · not an official AU product · decision support only: IPOLens never makes or executes an investment decision.*
@@ -9,10 +9,11 @@
 
 This repository is a **production-shaped prototype**: the successor to the idea-round static proof of concept, built as a
 service that can run inside the bank's perimeter. It has a Python engine, a REST API, a reviewer workbench, an evidence
-store, an evaluation harness and 147 automated tests. It is proven on one IPO (Tonbo Imaging); see *Honest limits*.
+store, an evaluation harness and 147 automated tests. It is measured on two IPOs: Tonbo Imaging (the reference case its patterns
+were written on) and Encube Ethicals (a second RHP, added afterwards); see *Measured results*.
 
 **Live demo:** https://ipolens-platform.vercel.app · sign in with any demo role on the first page, then press **Run** as the analyst to start a fresh review cycle.
-It runs on a free serverless plan (Mumbai region) with the public Tonbo RHP. Uploads are off. *Code + LLM (recorded on-prem run)* replays the answers our local `qwen3.5:4b` gave, so the two-reader consensus can be seen without a GPU. Sign in as **observer** to see confidential bank inputs masked. The local and Docker setups below are complete.
+It runs on a free serverless plan (Mumbai region) with two public RHPs, Tonbo Imaging and Encube Ethicals. Uploads are off. *Code + LLM, two readers (live)* uses Google Gemini (`gemini-2.5-flash`) as the second reader; this is acceptable only because the demo holds public filings, and in the bank the second reader is on-prem. *Code + LLM (recorded on-prem run)* replays the answers our local `qwen3.5:4b` gave on Tonbo. Sign in as **observer** to see confidential bank inputs masked. The local and Docker setups below are complete.
 
 | Exceptions first | Every value on its real page |
 |---|---|
@@ -22,7 +23,9 @@ It runs on a free serverless plan (Mumbai region) with the public Tonbo RHP. Upl
 
 ---
 
-## Measured results (Tonbo Imaging RHP, 554 pages)
+## Measured results
+
+### Tonbo Imaging RHP (554 pages): the reference case
 
 All numbers below come from `python -m ipolens.eval.harness`. The scorecards are in [`reports/`](reports/).
 
@@ -46,10 +49,32 @@ own it would send most fields to a human. With both readers, agreement is eviden
 wording differed from the code reader's, so IPOLens left that field for a person instead of choosing one. It never picks silently.
 The 100% evidence bar is met by the code reader; in the combined mode, the one unresolved field is exactly the one a reviewer sees.
 
+### Encube Ethicals RHP (570 pages, 28 Nov 2026): the second case
+
+Added after the build, with its own answer set of 86 values copied from the RHP (56 mandatory). Scorecard:
+[`reports/scorecard_encube_pattern.md`](reports/scorecard_encube_pattern.md); live runs: [`reports/live_gemini_2026-12-20.md`](reports/live_gemini_2026-12-20.md).
+
+| | Code reader only | **Code + Gemini (live, `gemini-2.5-flash`)** |
+|---|---|---|
+| Mandatory fields correct (of 56) | 64.3% (36) | **100%** (56), in both runs |
+| All 86 answer-set values correct | 67.4% (58) | **100%** (86) |
+| **Wrong values** | **0** | **0** |
+| Verified with no human touch | 58 | 56 (30 more correct values wait in the review queue)¹ |
+| Time on the live demo | seconds | 30–40 s |
+
+¹ With the AI's RoNW in hand, a tie-out runs that the code reader alone cannot: return on average equity computes to 25.65% against
+25.21% disclosed, so the two equity values behind it go back to a person. That is a definition question for the analyst, not an error.
+
+The code reader verified 3 values on its first run on Encube. Three general fixes followed (the "₹ in million" unit label, list
+numbering such as "(ii) Trade receivables", and common wording variants on the cover page); Tonbo stayed at 100% after each one.
+What it cannot prove, it reports as missing rather than guessing. The AI reader fills those gaps, but a value found by one reader alone
+always goes to a person. On Tonbo, three live Gemini runs scored 98.2%, 100% and 98.2% on mandatory fields: the credit-rating wording
+disagreed in two runs and was left to the reviewer. **No run on either RHP published a wrong value.**
+
 **Honest limits.**
-- There is one gold set, and the deterministic reader's table and regex patterns were written against this RHP. The Tonbo score
-  therefore proves correctness, not generalisation. The next step is a second hand-labelled RHP, which needs config only (see
-  [docs/ADDING_AN_IPO.md](docs/ADDING_AN_IPO.md)).
+- Two RHPs is evidence, not proof, of generalisation. The code reader alone gets about two-thirds of a new RHP's values and needs the
+  AI reader or a person for the rest; adding an IPO is configuration only (see [docs/ADDING_AN_IPO.md](docs/ADDING_AN_IPO.md)).
+- Encube's answer set covers 86 of the 102 fields; offer-structure fields (share counts, lead managers, registrar) are not labelled yet.
 - Bank policy clause numbers are placeholders, and the system itself raises that as an exception.
 - Time saved for a person (the problem statement's ≥60% gate) is **not yet measured**. The *Cycle time* panel in Audit &
   versions records run → exceptions resolved → sections approved → final approval per role, ready for a timed pilot.
@@ -122,6 +147,7 @@ pip install -r requirements-dev.txt
 pytest                                                # 147 tests
 uvicorn ipolens.api.app:app --port 8000               # open http://localhost:8000
 python -m ipolens.eval.harness --case tonbo --reader pattern
+python -m ipolens.eval.harness --case encube --reader pattern
 ```
 
 To use an on-prem LLM as the second reader (Ollama shown; vLLM works through `openai_compat`):
@@ -160,6 +186,7 @@ config/            everything that changes per IPO or per policy (no code change
   security.yaml      roles, permissions, clearance, maker-checker
   ic_note.yaml       IC note sections
 data/cases/tonbo/  case.yaml, RHP, snapshots, hand-labelled gold set (91 fields)
+data/cases/encube/ second case: case.yaml, RHP, answer set (86 values)
 ipolens/           engine (ingest, extract, validate, calc, policy, narrative, outputs, review, store, security), service, API, eval
 web/               reviewer workbench (no external dependencies: runs air-gapped)
 tests/             147 tests: accuracy, formulas, edge cases, governance, tamper detection
@@ -179,4 +206,4 @@ docs/              architecture, security and compliance, deployment, evaluation
 
 ## Licence
 
-Code: [MIT](LICENSE). The Tonbo RHP is a public SEBI filing included unmodified for evaluation; see [data/cases/tonbo/NOTICE.md](data/cases/tonbo/NOTICE.md).
+Code: [MIT](LICENSE). The Tonbo and Encube RHPs are public SEBI filings included unmodified for evaluation; see [data/cases/tonbo/NOTICE.md](data/cases/tonbo/NOTICE.md) and [data/cases/encube/NOTICE.md](data/cases/encube/NOTICE.md).
