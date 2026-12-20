@@ -1,0 +1,69 @@
+# Second reference case (not used to write the reader's rules). Periods detected from the restated P&L header.
+case_id: encube-2026
+issuer: Encube Ethicals Limited
+board: mainboard
+exchanges:
+- NSE
+- BSE
+policy: AU-IP-DEMO-2026.1
+documents:
+- id: rhp
+  file: rhp.pdf
+  type: RHP
+  tier: 1
+  version_date: 2026-11-28
+  source_owner: Issuer (filed with SEBI, NSE, BSE)
+  confidentiality: public
+periods:
+- id: H1FY27
+  type: stub
+  months: 6
+  end: '2026-09-30'
+  column: 1
+  header:
+  - September 30
+  - '2026'
+- id: H1FY26
+  type: stub
+  months: 6
+  end: '2025-09-30'
+  column: 2
+  header:
+  - September 30
+  - '2025'
+- id: FY26
+  type: annual
+  months: 12
+  end: '2026-03-31'
+  column: 3
+  header:
+  - March 31
+  - '2026'
+- id: FY25
+  type: annual
+  months: 12
+  end: '2025-03-31'
+  column: 4
+  header:
+  - March 31
+  - '2025'
+- id: FY24
+  type: annual
+  months: 12
+  end: '2024-03-31'
+  column: 5
+  header:
+  - March 31
+  - '2024'
+snapshots: null              # price band and anchor data not entered: valuation checks stay pending
+appraisal_as_of: 2026-12-01
+gold: gold.json
+bank_inputs:
+  proposed_bid_cr: null
+  existing_group_exposure_cr: null
+  issuer_limit_cr: null
+  issuer_exposure_cr: null
+  annual_ipo_limit_cr: null
+  annual_ipo_used_cr: null
+  cme_limit_cr: null
+  cme_used_cr: null
